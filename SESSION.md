@@ -2,3 +2,5 @@
 - `three-cad-viewer/src/core/viewer.ts` is not Prettier-clean upstream; `prettier --write` on it reformats unrelated lines.
 - In the full three-cad-viewer suite, `update-part-bench` and `handled-keys` time out (5 s) on this laptop, also without the SpaceMouse change.
 - spacenav-ws only drives clients whose name is on its allowlist (`Onshape`, `WebThreeJS Sample`, `web_threejs.html`), so the viewer introduces itself as 3Dconnexion's three.js sample.
+- spacenav-ws keeps only the latest motion sample while a read/write cycle runs and integrates only that sample's `period_ms`, so skipped samples' time is lost: navigation speed follows how fast the page answers (fake 125 Hz input, headless Chromium: about 67 cycles/s, and the same 1 s burst turned the view by visibly different angles in two runs). Summing the periods of skipped samples in `controller.py` would fix it, for Onshape too.
+- The patched ocp_viewer wheel has the upstream version 1.4.0, so `uv pip list` cannot tell it from PyPI's, and reinstalling from PyPI silently drops the SpaceMouse.

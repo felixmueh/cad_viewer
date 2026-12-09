@@ -1,0 +1,4 @@
+- `ocp_viewer/ocp_viewer/server/templates/viewer.html` loads `comms.js` with `srv=` instead of `src=`; harmless, since the module script imports it anyway.
+- `three-cad-viewer/src/core/viewer.ts` is not Prettier-clean upstream; `prettier --write` on it reformats unrelated lines.
+- In the full three-cad-viewer suite, `update-part-bench` and `handled-keys` time out (5 s) on this laptop, also without the SpaceMouse change.
+- spacenav-ws only drives clients whose name is on its allowlist (`Onshape`, `WebThreeJS Sample`, `web_threejs.html`), so the viewer introduces itself as 3Dconnexion's three.js sample.

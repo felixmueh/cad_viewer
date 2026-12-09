@@ -1,0 +1,7 @@
+# The forks are their own repositories.
+/three-cad-viewer/
+/ocp_viewer/
+.venv*/
+node_modules/
+build/
+dist/

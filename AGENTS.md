@@ -25,3 +25,9 @@ The page's JavaScript is copied into `ocp_viewer/ocp_viewer/server/static/` and 
 1. `yarn build` in `three-cad-viewer/` writes `dist/`.
 2. `make assets` in `ocp_viewer/`, then copy `three-cad-viewer/dist/three-cad-viewer.{esm.js,css}` over the copies in `static/`.
 3. Build the wheel from a copy of `ocp_viewer/` outside this folder: setuptools writes `*.egg-info` into the source tree, a name Syncthing does not ignore.
+
+## Agent skills
+
+- Issue tracker: local Markdown under `.scratch/`; see `docs/agents/issue-tracker.md`.
+- Triage labels: the default five status strings; see `docs/agents/triage-labels.md`.
+- Domain docs: single context; see `docs/agents/domain.md`.

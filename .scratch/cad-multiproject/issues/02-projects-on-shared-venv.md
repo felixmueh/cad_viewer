@@ -8,12 +8,12 @@ right before stopping it; he reloads his tab afterwards.
 
 **Blocked by:** 01
 
-**Status:** in-progress
+**Status:** resolved
 
-- [ ] A shot in caro_tisch, then one in tablet_bracket, then one from a caro_tisch worktree without its own `.venv`:
+- [x] A shot in caro_tisch, then one in tablet_bracket, then one from a caro_tisch worktree without its own `.venv`:
       the service log shows a single service start.
 - [x] Both projects' models still build in the shared venv (unpinned build123d) and render correctly.
-- [ ] The live viewer on 3940 runs from the shared venv, started only after Felix agreed.
+- [x] The live viewer on 3940 runs from the shared venv, started only after Felix agreed.
 - [x] The cad skill states the convention: a build123d project's `.venv` is a symlink to the shared CAD venv.
 
 ## Comments
@@ -51,3 +51,16 @@ Left for the switch (ask Felix first; his viewer on 3940 is pid 753580, `.venv/b
    `journalctl --user -u ocp-viewer-3940`; later stops: `systemctl --user stop ocp-viewer-3940`. Felix reloads his tab.
 3. Criterion 1 with the real link: `ocpview.py --stop`, then shots in caro_tisch/b3d, tablet_bracket and a caro_tisch
    worktree; `~/.cache/ocpview/service.log` shows one start. Then delete the old venv.
+
+2026-12-10, the switch (caro_tisch 446e785), after Felix agreed in the session:
+
+- caro_tisch/b3d/.venv is now the relative link `../../ocp_viewer_spacemouse/.venv` (committed with requirements.txt
+  `build123d`); the old venv was deleted after the checks below.
+- The viewer on 3940 runs as the transient systemd user unit `ocp-viewer-3940` (cwd caro_tisch/b3d, same command line
+  `.venv/bin/python -m ocp_viewer --host 127.0.0.1 --port 3940`, no `--title`), loading the shared venv's
+  site-packages; `/viewer` answers 200 and its three-cad-viewer.esm.js has `class SpaceMouse`. Stop it with
+  `systemctl --user stop ocp-viewer-3940`; `--collect` removes the unit once it stops, so starting it again means
+  the same `systemd-run` line. Its output is in `journalctl --user -u ocp-viewer-3940`. Felix reloads his tab.
+- Criterion 1: after `ocpview.py --stop`, shots of lamp_vertical in caro_tisch/b3d, `tablet_bracket:bracket_stop`
+  in tablet_bracket (its `build()` writes the print files, so not that) and lamp_vertical from a caro_tisch worktree
+  without `.venv` (removed afterwards): service.log shows one `service ready` line; all three pictures are right.

@@ -14,8 +14,9 @@ The driver is `../spacenav-ws` (a systemd user service); its `docs/` specify wha
 ## Branches
 
 Each nested fork has one branch per feature, all from the upstream release (three-cad-viewer 5.2.2, ocp_viewer 1.4.0):
-`feature/spacemouse`, `section-planes` (Mayo-style cutting planes, three-cad-viewer only) and `annotations` (`show(dims=,
-labels=, highlight=, caption=, scale_bar=)`). **`combined`** merges them and is what the shared CAD venv runs.
+`feature/spacemouse`, `section-planes` (Mayo-style cutting planes, three-cad-viewer only), `annotations` (`show(dims=,
+labels=, highlight=, caption=, scale_bar=)`) and `tab-title` (`python -m ocp_viewer --title NAME` names the browser tab,
+ocp_viewer only). **`combined`** merges them and is what the shared CAD venv runs.
 Change a feature on its branch, then merge it into `combined` again.
 
 ## Build and install

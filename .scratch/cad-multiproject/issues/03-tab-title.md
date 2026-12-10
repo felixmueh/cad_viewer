@@ -6,8 +6,16 @@ page template, merged into `combined` and installed into the shared venv with ti
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A viewer started with a name shows that name in its tab title; without the option the title is unchanged.
-- [ ] The change lives on its own branch and is merged into `combined`; the branch list in AGENTS.md names it.
-- [ ] The shared venv has the rebuilt viewer.
+- [x] A viewer started with a name shows that name in its tab title; without the option the title is unchanged.
+- [x] The change lives on its own branch and is merged into `combined`; the branch list in AGENTS.md names it.
+- [x] The shared venv has the rebuilt viewer.
+
+## Comments
+
+Done on 2026-12-10. `python -m ocp_viewer --title caro_tisch` serves `<title>caro_tisch</title>`; without it the
+title stays `OCP Viewer`. The title is HTML-escaped and, like `--port`, a server parameter without a config file entry
+(that file is shared by every viewer). ocp_viewer `tab-title` 8306a2b (from v1.4.0), merged into `combined` 6f3b4f0;
+fork tests 104 passed. Verified after `./install-cad-venv` (`1.4.0+felix.1`) with viewers on 3961 (`--title
+caro_tisch`) and 3962 (no option).

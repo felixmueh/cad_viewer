@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# install-cad-venv: build the patched OCP CAD Viewer from the committed `combined`
+# branches of both forks and install it, with build123d, into this project's
+# .venv, the CAD venv every build123d project shares. Rerun it after a change on
+# `combined`; it updates the venv in place.
+#
+# Uncommitted changes in the forks are not built: the script fetches the
+# `combined` branch, not the working trees, so a rebuild is reproducible and
+# does not depend on which branch a fork has checked out.
+set -euo pipefail
+
+project=$(cd "$(dirname "$0")" && pwd)
+venv=$project/.venv
+python_version=3.12
+
+# Everything is built outside the project: Syncthing syncs it, and the build
+# writes directories (`*.egg-info`, yarn's lockfile and caches) under names it
+# does not ignore. The clones keep their node_modules between runs, so only the
+# first run downloads the JavaScript dependencies.
+work=${XDG_CACHE_HOME:-$HOME/.cache}/ocp_viewer_spacemouse
+renderer=$work/three-cad-viewer
+viewer=$work/ocp_viewer
+wheels=$work/wheels
+
+# The wheel's version is upstream's plus this local label, so `pip list` tells a
+# patched install from PyPI's (`1.4.0+felix.1`), and a reinstall from PyPI that
+# drops the patches is visible. The label is applied to the build copy only:
+# the fork branches keep upstream's version, so they merge upstream releases
+# without a conflict on the version lines. The label marks the build as ours,
+# not a commit; the install below always replaces the installed viewer.
+local_label=felix.1
+
+# ==============================================================================
+# Fork clones at `combined`
+# ==============================================================================
+
+# Bring a clone in the work folder to the fork's committed `combined` and remove
+# what the previous build left, except node_modules.
+sync_clone() {
+    local fork=$1 clone=$2
+    [ -d "$clone/.git" ] || git clone --quiet --no-checkout "$fork" "$clone"
+    git -C "$clone" fetch --quiet --force "$fork" combined
+    git -C "$clone" checkout --quiet --force --detach FETCH_HEAD
+    git -C "$clone" clean --quiet -fdx -e node_modules
+    echo "=> $(basename "$fork") combined at $(git -C "$clone" log -1 --format='%h %s')"
+}
+
+mkdir -p "$work"
+sync_clone "$project/three-cad-viewer" "$renderer"
+sync_clone "$project/ocp_viewer" "$viewer"
+
+# ==============================================================================
+# The page's JavaScript
+# ==============================================================================
+
+# The renderer, built from the fork. `--ignore-scripts` skips the root's
+# `prepare` script, which is the same build again on every install; none of its
+# dependencies has an install script (checked for 5.2.2).
+echo "=> Building three-cad-viewer"
+(cd "$renderer" && yarn install --frozen-lockfile --ignore-scripts --silent && yarn --silent build)
+
+# The viewer's static/ is filled from npm (`make assets`: the upstream renderer
+# and ocp-viewer-core's page logic); the renderer is then replaced by our build.
+echo "=> Collecting the page's assets"
+make --silent -C "$viewer" assets
+cp "$renderer/dist/three-cad-viewer.esm.js" "$viewer/ocp_viewer/server/static/js/"
+cp "$renderer/dist/three-cad-viewer.css" "$viewer/ocp_viewer/server/static/css/"
+
+# ==============================================================================
+# Wheel and venv
+# ==============================================================================
+
+# Both places that carry the version: the package metadata, and
+# `ocp_viewer.__version__`, which `make bump` keeps equal to it upstream.
+upstream_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$viewer/pyproject.toml")
+version=$upstream_version+$local_label
+sed -i "s/^version = \".*\"$/version = \"$version\"/" "$viewer/pyproject.toml"
+sed -i "s/^__version__ = \".*\"$/__version__ = \"$version\"/" "$viewer/ocp_viewer/_version.py"
+
+echo "=> Building the ocp_viewer $version wheel"
+rm -rf "$wheels"
+uv build --quiet --wheel --out-dir "$wheels" "$viewer"
+wheel=$(echo "$wheels"/ocp_viewer-*.whl)
+
+# build123d is not pinned: the venv serves several projects, and a project that
+# needs an older build123d says so itself. A rerun keeps the installed
+# build123d; `uv pip install --python .venv -U build123d` moves it on.
+echo "=> Installing into $venv"
+[ -x "$venv/bin/python" ] || uv venv --quiet --python "$python_version" "$venv"
+uv pip install --quiet --python "$venv/bin/python" --reinstall-package ocp-viewer "$wheel" build123d
+uv pip list --python "$venv/bin/python" 2>/dev/null | grep -E '^(ocp-viewer|ocp-viewer-core|build123d) '

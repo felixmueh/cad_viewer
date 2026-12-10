@@ -15,16 +15,16 @@ The driver is `../spacenav-ws` (a systemd user service); its `docs/` specify wha
 
 Each nested fork has one branch per feature, all from the upstream release (three-cad-viewer 5.2.2, ocp_viewer 1.4.0):
 `feature/spacemouse`, `section-planes` (Mayo-style cutting planes, three-cad-viewer only) and `annotations` (`show(dims=,
-labels=, highlight=, caption=, scale_bar=)`). **`combined`** merges them and is what is installed in
-`../caro_tisch/b3d/.venv`. Change a feature on its branch, then merge it into `combined` again.
+labels=, highlight=, caption=, scale_bar=)`). **`combined`** merges them and is what the shared CAD venv runs.
+Change a feature on its branch, then merge it into `combined` again.
 
 ## Build and install
 
-The page's JavaScript is copied into `ocp_viewer/ocp_viewer/server/static/` and is not in Git:
-
-1. `yarn build` in `three-cad-viewer/` writes `dist/`.
-2. `make assets` in `ocp_viewer/`, then copy `three-cad-viewer/dist/three-cad-viewer.{esm.js,css}` over the copies in `static/`.
-3. Build the wheel from a copy of `ocp_viewer/` outside this folder: setuptools writes `*.egg-info` into the source tree, a name Syncthing does not ignore.
+`.venv` here is the shared CAD venv: the patched viewer plus unpinned build123d, for every build123d project.
+`./install-cad-venv` creates or updates it after a commit on `combined` in either fork. It builds the committed
+`combined` branches, not the working trees, in `~/.cache/ocp_viewer_spacemouse/`, outside Syncthing. A patched
+install shows as `ocp-viewer 1.4.0+felix.1` in `uv pip list --python .venv`; plain `1.4.0` is PyPI's, without the
+patches.
 
 ## Agent skills
 

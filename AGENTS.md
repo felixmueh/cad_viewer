@@ -4,7 +4,7 @@ Felix's engineering preferences live in the home repo, `../AGENTS.md`. Instructi
 
 ## Layout
 
-Native SpaceMouse support for the OCP CAD Viewer's standalone browser viewer. The forks are nested repositories, each its own Git repo with `origin` on GitHub upstream (never push there):
+Native SpaceMouse support for the OCP CAD Viewer's standalone browser viewer. The forks are nested repositories, each its own Git repo with `origin` on GitHub upstream (never push there) and `fork` on Felix's public GitHub forks (`felixmueh/three-cad-viewer`, `felixmueh/ocp_viewer`, default branch `combined`). This repository is public as `felixmueh/ocp_viewer_spacemouse`: keep private details out of it.
 
 - `three-cad-viewer/`: the renderer (bernhard-42/three-cad-viewer). The navlib client is `src/camera/spacemouse.ts`, hooked up by `Viewer.setSpaceMouse`.
 - `ocp_viewer/`: the standalone viewer page and server (bernhard-42/ocp_viewer). `server/templates/viewer.html` turns the SpaceMouse on.

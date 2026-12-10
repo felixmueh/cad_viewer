@@ -45,9 +45,15 @@ sync_clone() {
     echo "=> $(basename "$fork") combined at $(git -C "$clone" log -1 --format='%h %s')"
 }
 
+# The local fork when it is checked out beside this script, else its GitHub copy
+# (a plain clone of this repository has no nested forks).
+fork() {
+    if [ -d "$project/$1/.git" ]; then echo "$project/$1"; else echo "https://github.com/felixmueh/$1.git"; fi
+}
+
 mkdir -p "$work"
-sync_clone "$project/three-cad-viewer" "$renderer"
-sync_clone "$project/ocp_viewer" "$viewer"
+sync_clone "$(fork three-cad-viewer)" "$renderer"
+sync_clone "$(fork ocp_viewer)" "$viewer"
 
 # ==============================================================================
 # The page's JavaScript

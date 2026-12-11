@@ -4,28 +4,40 @@ Felix's engineering preferences live in the home repo, `../AGENTS.md`. Instructi
 
 ## Layout
 
-Native SpaceMouse support for the OCP CAD Viewer's standalone browser viewer. The forks are nested repositories, each its own Git repo with `origin` on GitHub upstream (never push there) and `fork` on Felix's public GitHub forks (`felixmueh/three-cad-viewer`, `felixmueh/ocp_viewer`, default branch `combined`). This repository is public as `felixmueh/ocp_viewer_spacemouse`: keep private details out of it.
+Felix's CAD viewer: the OCP CAD Viewer with his patches, and the shared build123d venv that runs it. The forks are nested repositories, each its own Git repo with `origin` on GitHub upstream (never push there) and `fork` on Felix's public GitHub forks (`felixmueh/three-cad-viewer`, `felixmueh/ocp_viewer`, default branch `felix`). This repository is public as `felixmueh/cad_viewer`: keep private details out of it.
 
-- `three-cad-viewer/`: the renderer (bernhard-42/three-cad-viewer). The navlib client is `src/camera/spacemouse.ts`, hooked up by `Viewer.setSpaceMouse`.
-- `ocp_viewer/`: the standalone viewer page and server (bernhard-42/ocp_viewer). `server/templates/viewer.html` turns the SpaceMouse on.
+- `three-cad-viewer/`: the renderer in the browser (bernhard-42/three-cad-viewer).
+- `ocp_viewer/`: the standalone viewer page and server that `show()` talks to (bernhard-42/ocp_viewer).
 
-The driver is `../spacenav-ws` (a systemd user service); its `docs/` specify what the page must answer.
+The SpaceMouse driver is `../spacenav-ws` (a systemd user service); its `docs/` specify what the page must answer.
+The agent tooling that takes pictures through this viewer, `ocpview.py`, is part of the home repo's `cad` skill.
 
 ## Branches
 
-Each nested fork has one branch per feature, all from the upstream release (three-cad-viewer 5.2.2, ocp_viewer 1.4.0):
-`feature/spacemouse`, `section-planes` (Mayo-style cutting planes, three-cad-viewer only), `annotations` (`show(dims=,
-labels=, highlight=, caption=, scale_bar=)`) and `tab-title` (`python -m ocp_viewer --title NAME` names the browser tab,
-ocp_viewer only). **`combined`** merges them and is what the shared CAD venv runs.
-Change a feature on its branch, then merge it into `combined` again.
+Each fork has one branch, **`felix`**, from the upstream release (three-cad-viewer 5.2.2, ocp_viewer 1.4.0), with
+one commit or a few per feature. Commit changes there; on a new upstream release, rebase `felix` onto it. To offer a
+feature upstream, cherry-pick its commits onto a fresh branch from upstream. The features:
+
+- SpaceMouse navigation (both forks): `three-cad-viewer/src/camera/spacemouse.ts`, hooked up by
+  `Viewer.setSpaceMouse`; `ocp_viewer/ocp_viewer/server/templates/viewer.html` turns it on.
+- Section planes, Mayo-style cutting planes (three-cad-viewer).
+- Annotations, `show(dims=, labels=, highlight=, caption=, scale_bar=)` (both).
+- Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer).
+- View cube in the view's corner, in place of the toolbar's preset view buttons (three-cad-viewer).
+- Idle tools: tools render on input, not every frame (three-cad-viewer).
+- Tab title, `python -m ocp_viewer --title NAME` (ocp_viewer).
+- Replay last model: the server sends the last scene to every page that opens or reloads (ocp_viewer).
+
+The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
+in each fork.
 
 ## Build and install
 
 `.venv` here is the shared CAD venv: the patched viewer plus unpinned build123d, for every build123d project.
-`./install-cad-venv` creates or updates it after a commit on `combined` in either fork. It builds the committed
-`combined` branches, not the working trees, in `~/.cache/ocp_viewer_spacemouse/`, outside Syncthing. A patched
-install shows as `ocp-viewer 1.4.0+felix.1` in `uv pip list --python .venv`; plain `1.4.0` is PyPI's, without the
-patches.
+`./install-cad-venv` creates or updates it after a commit on `felix` in either fork. It builds the committed
+`felix` branches, not the working trees, in `~/.cache/cad_viewer/`, outside Syncthing. A patched install shows as
+`ocp-viewer 1.4.0+felix.1` in `uv pip list --python .venv`; plain `1.4.0` is PyPI's, without the patches. Running
+viewers serve the new page on reload.
 
 ## Agent skills
 

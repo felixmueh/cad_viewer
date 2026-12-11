@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# install-cad-venv: build the patched OCP CAD Viewer from the committed `combined`
+# install-cad-venv: build the patched OCP CAD Viewer from the committed `felix`
 # branches of both forks and install it, with build123d, into this project's
 # .venv, the CAD venv every build123d project shares. Rerun it after a change on
-# `combined`; it updates the venv in place.
+# `felix`; it updates the venv in place.
 #
 # Uncommitted changes in the forks are not built: the script fetches the
-# `combined` branch, not the working trees, so a rebuild is reproducible and
+# `felix` branch, not the working trees, so a rebuild is reproducible and
 # does not depend on which branch a fork has checked out.
 set -euo pipefail
 
@@ -17,7 +17,7 @@ python_version=3.12
 # writes directories (`*.egg-info`, yarn's lockfile and caches) under names it
 # does not ignore. The clones keep their node_modules between runs, so only the
 # first run downloads the JavaScript dependencies.
-work=${XDG_CACHE_HOME:-$HOME/.cache}/ocp_viewer_spacemouse
+work=${XDG_CACHE_HOME:-$HOME/.cache}/cad_viewer
 renderer=$work/three-cad-viewer
 viewer=$work/ocp_viewer
 wheels=$work/wheels
@@ -25,24 +25,24 @@ wheels=$work/wheels
 # The wheel's version is upstream's plus this local label, so `pip list` tells a
 # patched install from PyPI's (`1.4.0+felix.1`), and a reinstall from PyPI that
 # drops the patches is visible. The label is applied to the build copy only:
-# the fork branches keep upstream's version, so they merge upstream releases
+# the fork branches keep upstream's version, so they rebase onto upstream releases
 # without a conflict on the version lines. The label marks the build as ours,
 # not a commit; the install below always replaces the installed viewer.
 local_label=felix.1
 
 # ==============================================================================
-# Fork clones at `combined`
+# Fork clones at `felix`
 # ==============================================================================
 
-# Bring a clone in the work folder to the fork's committed `combined` and remove
+# Bring a clone in the work folder to the fork's committed `felix` and remove
 # what the previous build left, except node_modules.
 sync_clone() {
     local fork=$1 clone=$2
     [ -d "$clone/.git" ] || git clone --quiet --no-checkout "$fork" "$clone"
-    git -C "$clone" fetch --quiet --force "$fork" combined
+    git -C "$clone" fetch --quiet --force "$fork" felix
     git -C "$clone" checkout --quiet --force --detach FETCH_HEAD
     git -C "$clone" clean --quiet -fdx -e node_modules
-    echo "=> $(basename "$fork") combined at $(git -C "$clone" log -1 --format='%h %s')"
+    echo "=> $(basename "$fork") felix at $(git -C "$clone" log -1 --format='%h %s')"
 }
 
 # The local fork when it is checked out beside this script, else its GitHub copy

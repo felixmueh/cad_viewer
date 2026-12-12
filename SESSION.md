@@ -6,3 +6,6 @@
 - ocp-viewer-core resets clip planes on every show unless `reset_camera=Camera.KEEP` and the bbox equals the previous show's *in the same Python process*; re-running a script is a new process, so every run loses the cuts (section-planes branch included).
 - three-cad-viewer's clip `Slider` rounds the value it hands to `refreshPlane` to 3 decimals (`Math.round(1000 * v) / 1000`), so the stock X/Y/Z clip sliders cannot place a cut finer than 0.001 on thin models.
 - With a section plane exactly on a face, three-cad-viewer's float32 clipping speckles that face and lets the cap shine through; the section-planes branch renders planes 1e-5 of the model diagonal towards the kept side to avoid it, so `status()` reports clip sliders that differ from the panel's exact value by that margin.
+- The standalone page scrolls: at a 600 px window the document is 742 px high, before the tabs work too (ocp_viewer 0b8e1ab); something below the viewer is taller than the window.
+- ocpview (home repo `cad` skill) still has its own copy of the file readers that moved into `ocp_viewer/files.py`; it could import them once every venv it runs in has the fork.
+- No Python call closes or selects a tab; only the page's strip does. Agents can open tabs but not tidy them up.

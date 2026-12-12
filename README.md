@@ -29,6 +29,12 @@ GitHub), on top of the upstream release:
 - **Replay last model**: the server keeps the last scene (model, view, later configs,
   or a clear) and sends it to every page that opens or reloads, so a model shown while
   no page was open is not lost.
+- **Tabs**: one viewer holds several scenes, in a tab strip above the view.
+  `show(part, scene="option B")` shows into a named tab; switching keeps the camera,
+  so two versions can be flipped between. The page title follows the tab.
+- **File tabs**: the viewer opens STEP, STL, GLB and 3MF files itself (the strip's
+  `+`, `ocp_viewer.open_file(path)` or `python -m ocp_viewer --open PATH`) and reloads
+  a tab when its file changes. Open files and recent files survive a restart.
 
 ## Install
 

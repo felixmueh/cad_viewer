@@ -4,7 +4,7 @@
 move it. The server keeps the order (it sends tabs in order already), so every open page and a reload show the new
 order; file tabs keep their order across a viewer restart. A tab a `show()` creates still goes to the end.
 
-**Blocked by:** none (the two-row strip from 2026-12-13 is in the working tree, not yet committed)
+**Blocked by:** 06 (both change `server/tabs.py` and `static/js/tab-strip.js`; one after the other avoids conflicts)
 
 **Status:** open
 

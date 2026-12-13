@@ -6,8 +6,7 @@ version and puts the new model on top; a string names the new version (`new_vers
 `show()` replaces the version on screen, as today, so an agent re-showing while it works does not pile up versions.
 ocpview passes it through: `ocpview.py ... --live --new-version ["NAME"]`.
 
-**Blocked by:** none, but build on the two-row strip (2026-12-13, uncommitted in the working tree at the time of
-writing): commit that first so the two changes are reviewed apart.
+**Blocked by:** none (the two-row strip it builds on is `ocp_viewer@7af01fe`)
 
 **Status:** open
 

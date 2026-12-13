@@ -9,3 +9,11 @@
 - The standalone page scrolls: at a 600 px window the document is 742 px high, before the tabs work too (ocp_viewer 0b8e1ab); something below the viewer is taller than the window.
 - ocpview (home repo `cad` skill) still has its own copy of the file readers that moved into `ocp_viewer/files.py`; it could import them once every venv it runs in has the fork.
 - No Python call closes or selects a tab; only the page's strip does. Agents can open tabs but not tidy them up.
+- Headless `chromium-browser --screenshot` with ocpview's Vulkan GPU flags (`--use-angle=vulkan`) captured a blank page for a module-script three.js page (no JS ran before the shot); swiftshader flags worked.
+- `ocp_viewer/tests/test_file_tabs.py` imports `time` without using it (ruff F401), since b0d2bc7.
+- A file tab's project is its Git repository's folder name, so a 3D file in a folder of `~/_Projects` that is not a repository of its own lands in the project `_Projects` (the home repo), not under "other".
+- A live viewer still running an older build (before `show(project=)`) keys ocpview's tabs by scene alone, so every project's tab "main" would be one tab; after `install-cad-venv` the viewer on 3940 has to be restarted (which drops its shown tabs). ocpview only checks the installed `show()` signature, not the running server.
+- In the standalone page (glass mode), a `caption=` annotation in the top-left corner is drawn over the Tools/tree overlay; headless ocpview shots don't show it (seen with the compare prototype on port 3951).
+- `show()` can't carry per-vertex colours (an object gets one colour), so a deviation heatmap needs one mesh object per colour band (`.scratch/compare-prototype/`).
+- `modes=Render.EDGES` on a solid draws its edges in the default edge colour, not the object's colour, and `black_edges=True` turns edge-only objects (a Compound of edges) black too: to get coloured edges you need an edge Compound with black_edges off.
+- Two coincident surfaces with one of them transparent (a ghost overlay of two versions) z-fight into star-shaped moiré on flat faces; the viewer has no polygon offset or draw-on-top option for ghosts.

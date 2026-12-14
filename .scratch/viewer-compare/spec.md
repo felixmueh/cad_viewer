@@ -31,7 +31,7 @@ Decided with Felix on 2026-12-13 and 2026-12-14; tickets in `issues/`.
 | `O` | side by side | A where it is, the pinned versions in a row along +X, spaced by bounding box, a label over each (tab name, and the version when the tab has several) |
 | `w` | split ("wipe") | A and B at the same place, A on one side of a draggable vertical divider, B on the other, same camera |
 | `o` | edges overlay | B's edges in colour over solid A |
-| `d` | boolean diff | A−B red (removed), B−A green (added), A∩B grey and slightly opaque (~18 %) |
+| `d` | boolean diff | A−B green (added: A is the tab on screen, usually the newest), B−A red (removed), A∩B grey and slightly opaque (~18 %) |
 | `q` | swap | swaps A and B in the mode on screen: which side of the split, which is solid, which way the diff reads |
 
 - Taken in the viewer's keymap (`three-cad-viewer/src/core/viewer-state.ts`): digits 0–6 and 8,

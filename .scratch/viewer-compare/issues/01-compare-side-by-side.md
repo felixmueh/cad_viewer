@@ -7,7 +7,7 @@ the composed scene) and tells every page about it in the `tabs` message; the pag
 
 **Blocked by:** none (tab versions are `ocp_viewer@a2ee92d`, rearranging `@8db8b2c`)
 
-**Status:** open
+**Status:** resolved
 
 Spec: `../spec.md` (What is compared, Modes, Protocol).
 
@@ -28,3 +28,11 @@ Spec: `../spec.md` (What is compared, Modes, Protocol).
 
 2026-12-14: side by side goes first because it needs nothing from the renderer: the server can compose the row as
 one model from the versions' model messages and label it with the fork's `labels=` annotations.
+
+2026-12-14: resolved on integration branch `compare`, ocp_viewer `bae136e` (three-cad-viewer unchanged). Protocol
+refinements: one pin per tab (shift-click a pinned tab unpins it); a pin on A's own version is left out of the sides;
+`compare.a` and `compare.sides[]` carry a server-written `label`; a project's `pin` is its tabs' letters (`"BC"`);
+`modes` holds a reason string (`"no baseline: shift-click a tab"`, `"nothing on screen"`); group names in the
+composed model use `∕` (the tree reads `/` as a path). Extension points for 02–04: `server/compare.py` (`MODES`,
+`Comparison.why_not`, `_compose`, `describe`, `key`), `server/sockets.py` (`_compare`, `_follow_compare`, `_tab`),
+`static/js/compare-bar.js` (`MODES` table).

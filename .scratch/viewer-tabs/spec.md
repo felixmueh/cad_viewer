@@ -38,6 +38,10 @@ three-cad-viewer's core):
 
 - **Two rows:** the projects that have tabs on top (in the order of their first tab, "other" last), the tabs of the
   project on screen below, with `×` and `+` as before. `?tabs=0` hides both.
+- **Rearranging** (ticket `issues/05-reorder-tabs.md`): drag a tab to move it within its project's row, a project to
+  move it in the project row; "other" stays last and is not dragged. The server keeps the order, so every page and a
+  reload show it, and the state file keeps the open file tabs in it across a restart. A tab a show creates goes to
+  the end of its project's row, a new project to the end of the project row, before "other".
 - **A tab's project** is explicit, never read from a label. A shown tab's is what the show names:
   `show(..., scene="option A", project="lamp")`. A file tab's is the folder name of the file's Git repository; a file
   in a worktree belongs to the main checkout's project. A plain `show()` (tab `show`), a show without `project=` and a
@@ -60,22 +64,54 @@ three-cad-viewer's core):
   the neighbouring project's remembered tab.
 - **`+`** lists the recent files of the project on screen first, the others below a line.
 
+## Versions
+
+Felix wants to click through iterations of a model and compare with an earlier one without opening it as a tab of
+its own. Decided on 2026-12-13 (ticket `issues/06-tab-versions.md`):
+
+- **A tab holds versions** of its model, oldest first, and the index of the one on screen. A version is a scene, its
+  backend model, the time its model arrived and an optional name. `Tabs.version(id, index)` addresses one, which the
+  compare feature (`../viewer-compare/spec.md`) uses for its default baseline, the tab's previous version. Indexes
+  count from the oldest version kept and shift down when the cap drops one, so whoever holds an index across later
+  shows (the compare baseline) resolves it again, as "previous = newest − 1".
+- **Kept only on request:** `show(..., new_version=True)` keeps what the tab showed so far as an earlier version and
+  puts the new model on top; a string names it (`new_version="thicker wall"`). A plain show replaces the newest
+  version (and keeps its name), so an agent re-showing while it works does not pile them up. A file tab's reload
+  replaces too: file tabs have one version. ocpview: `--live --new-version[="NAME"]`.
+- **In memory only:** a restart loses them, as it loses shown tabs. **At most 10** per tab; the oldest goes first,
+  but never the version on screen (the one after it goes instead).
+- **Stepping** keeps the camera, as switching tabs within a project does: a blink between two versions.
+- **A show while Felix looks at an older version** of that tab puts the model on top (or replaces the newest), leaves
+  him where he is and marks the tab changed, the rule for shows into another project. The mark goes when he steps to
+  the newest. A show into a tab that is not on screen resets it to its newest version.
+- **Page:** the tab on screen carries a stepper, `main ‹ 3/7 ›`, only when it has more than one version; `[` and `]`
+  step (free in the viewer's keymap). The page title and the tab's tooltip name the version when there are several:
+  `lamp: main (3/7 thicker wall)`, an unnamed version by its time (`(2/7 14:03:12)`).
+
 ## Protocol
 
 `show()` opens a connection per message, so a tab cannot be a property of the connection; it travels in the model:
 
 - the model message (`D`, type `data`) names its tab at `data.shapes.scene` and its project at
   `data.shapes.project`, next to `annotations`. A message without a scene is for the tab `show`; one without a project
-  is in no project ("other"). (`tab` would have clashed with the side panel's tab option.)
-- the backend model (`B`) that `show()` sends right after its model message belongs to the tab of that model message.
-- `ui` configs (`S`) and commands apply to the active tab.
+  is in no project ("other"). (`tab` would have clashed with the side panel's tab option.) `data.shapes.new_version`,
+  `true` or the version's name, asks the tab to keep its scene so far as an earlier version; without it the model
+  replaces the newest version.
+- the backend model (`B`) that `show()` sends right after its model message belongs to the tab of that model message,
+  and to its newest version.
+- `ui` configs (`S`) and commands apply to the active tab, to the version on screen.
 - server to page: `{"type": "tabs", "projects": [{"id", "label", "tab", "changed", "active"}], "tabs": [{"id",
-  "label", "title", "kind", "path", "project", "changed", "error"}], "active": id, "title", "recent": [{"path",
-  "project"}], "notice"}`, on registering and whenever the tabs change; the page's tab strip draws it. A project's
+  "label", "title", "kind", "path", "project", "changed", "error", "versions": [{"index", "name", "time"}],
+  "version"}], "active": id, "title", "recent": [{"path", "project"}], "notice"}`, on registering and whenever the
+  tabs change; the page's tab strip draws it. A project's
   `id` is its name or null ("other", its `label`); its `tab` is the tab a click on it selects. Tab ids are opaque to
-  the page. The page's core ignores the type.
-- page to server: `U` messages with `command: "tab"` and `text: {"action": "select" | "close", "id"}` or
-  `{"action": "open", "path"}`. A click on a project selects the project's `tab`.
+  the page. A tab's `versions` are oldest first: `index` is its place in the list, `name` null for an unnamed version,
+  `time` seconds since the epoch; `version` is the index on screen. The page's core ignores the type.
+- page to server: `U` messages with `command: "tab"` and `text: {"action": "select" | "close", "id"}`,
+  `{"action": "open", "path"}`, `{"action": "version", "id", "index"}`, `{"action": "move", "id", "index"}` or
+  `{"action": "move_project", "project", "index"}`. A click on a project selects the project's `tab`. `move` puts the
+  tab at `index` among the other tabs of its project (past the end is the end), `move_project` the project at `index`
+  among the other projects, never after "other"; both answer with a `tabs` message and change nothing on screen.
 - Python to server: the command `{"type": "open", "path"}`, answered with `{"ok", "error"}` once the file is read
   and in its tab (`open_file`); on screen only within the project on screen.
 - the `tabs` message also carries `notice`: why the last file did not open, shown in the strip until the next one.

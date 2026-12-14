@@ -28,7 +28,8 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
 - Tab title, `python -m ocp_viewer --title NAME` (ocp_viewer).
 - Replay last model: the server sends the last scene to every page that opens or reloads (ocp_viewer).
 - Tabs, `show(scene="name")`, and file tabs that reload STEP/STL/GLB/3MF files (`open_file`, `--open`), in a
-  tab strip above the view (ocp_viewer, `server/tabs.py`, `server/file_tabs.py`; spec in `.scratch/viewer-tabs/`).
+  tab strip above the view, grouped by project, rearranged by dragging; a tab keeps versions on request
+  (`show(new_version=)`) (ocp_viewer, `server/tabs.py`, `server/file_tabs.py`; spec in `.scratch/viewer-tabs/`).
 
 The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
 in each fork.

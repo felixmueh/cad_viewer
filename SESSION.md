@@ -17,3 +17,9 @@
 - `show()` can't carry per-vertex colours (an object gets one colour), so a deviation heatmap needs one mesh object per colour band (`.scratch/compare-prototype/`).
 - `modes=Render.EDGES` on a solid draws its edges in the default edge colour, not the object's colour, and `black_edges=True` turns edge-only objects (a Compound of edges) black too: to get coloured edges you need an edge Compound with black_edges off.
 - Two coincident surfaces with one of them transparent (a ghost overlay of two versions) z-fight into star-shaped moiré on flat faces; the viewer has no polygon offset or draw-on-top option for ghosts.
+- ocpview's background service never restarts when `ocpview.py` changes (only on another venv, `--stop`, or 3 h idle), so a request key added to the CLI (e.g. `new_version`) is silently ignored by a service started before the edit.
+- The fork's `.venv` has pytest and playwright but its Playwright wants `chromium_headless_shell-1259`, which is not downloaded; page checks need `executable_path="/usr/bin/chromium-browser"`. The shared `cad_viewer/.venv` has no pytest.
+- `~/.local/state/ocp_viewer/tabs-44469.json` (2026-12-12) is a state file for a random port: some earlier run (a test or a viewer on port 0?) wrote outside the redirected state dir; worth finding which, then deleting it.
+- Playwright's Firefox (162, now in `~/.cache/ms-playwright/firefox-1586`) drags a draggable `<button>` grabbed by its padding, so it does not reproduce Mozilla bug 568313 that Felix's Firefox 159 shows; Firefox-only drag bugs need a check in the real browser.
+- ocp_viewer's `pyproject.toml` sets ruff `line-length = 88`, but the server code (tabs.py, sockets.py) runs to ~120 columns; the config and the code disagree.
+- `sockets._tab` takes `"index": true` as 1 (`isinstance(True, int)`); harmless from the page, but a bool slips through the index check.

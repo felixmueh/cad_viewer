@@ -40,9 +40,10 @@ Decided with Felix on 2026-12-13 and 2026-12-14; tickets in `issues/`.
   view to the row; leaving it restores the camera from before. A stays where it is, so a camera kept within compare
   still frames A.
 - **Split, edges overlay and diff keep the camera**, as stepping versions does.
-- **Toolbar** along the bottom of the view, there whenever compare is possible (greyed with the reason otherwise):
-  what is compared (`A main 3/3 · B main 2/3`), the mode buttons, `⇄` swap; each tooltip names its key. With compare
-  off it folds to one small "compare" button.
+- **Compare button** in the viewer's main toolbar (Felix, 2026-12-16): greyed with the reason when there is nothing to
+  compare, otherwise a click turns compare on in side by side; pressed while compare is on, a click turns it off.
+- **Toolbar** along the bottom of the view while compare is on: what is compared (`A main 3/3 · B main 2/3`), the
+  mode buttons, `⇄` swap; each tooltip names its key. With compare off the bottom shows nothing.
 - **Lazy and cached:** a mode is computed only when chosen, then cached for that pair of versions, in memory.
 
 ## Protocol (a first guess; the tickets may refine it)

@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Question: how should switching between compare modes feel in the CAD live viewer?
+  Five control variants for one compare pair (A = tab on screen, B = the other one), switchable with ?variant=:
+    keys | peek | toolbar | pins | split
+  The page mocks the viewer's two-row tab strip and three-cad-viewer's chrome; the geometry is rough primitives
+  and the diff is faked by colouring parts. ←/→ (or the bottom bar) cycles variants; ?theme=dark for dark.
+  ?do=a,b,c runs scripted actions after load (for screenshots): key:o  hold:q  click:<tab>  shift:<tab>
+  fade:0.3  split:0.3  (tabs: lamp/main lamp/optA lamp/optB lamp/asm trolley/main trolley/v2)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>PROTOTYPE compare interaction</title>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+:root {
+    --tab-bg: #e8e8e8; --tab-fg: #333; --tab-active-bg: #fff; --tab-border: #c8c8c8; --tab-hover-bg: #f4f4f4;
+    --row1-bg: #dadada;
+    --chrome-bg: #f7f7f7; --chrome-border: #ddd; --chrome-fg: #444; --view-bg: #ffffff;
+    --b: #6a5cff; --b-soft: rgba(106, 92, 255, 0.16);
+    --add: #2fa84f; --rem: #e0443a; --common: #9a9a9a;
+    --hud-bg: rgba(255, 255, 255, 0.88); --hud-border: #cfcfcf;
+}
+.dark {
+    --tab-bg: #2a2a2a; --tab-fg: #ddd; --tab-active-bg: #444; --tab-border: #555; --tab-hover-bg: #363636;
+    --row1-bg: #1f1f1f;
+    --chrome-bg: #333; --chrome-border: #4a4a4a; --chrome-fg: #ccc; --view-bg: #444;
+    --b: #9d93ff; --b-soft: rgba(157, 147, 255, 0.22);
+    --hud-bg: rgba(40, 40, 40, 0.88); --hud-border: #5a5a5a;
+}
+html, body { height: 100%; }
+body { margin: 8px; font: 12px system-ui, sans-serif; color: var(--tab-fg); background: var(--view-bg);
+       display: flex; flex-direction: column; overflow: hidden; height: calc(100% - 16px); }
+.dark body, body.dark { background: #2b2b2b; }
+
+/* ---- tab strip mock (two rows: projects, then the project's tabs) ---- */
+#strip { user-select: none; }
+.row { display: flex; gap: 2px; min-height: 24px; align-items: flex-end; }
+#projects { padding-bottom: 2px; }
+.ptab, .tab { display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 3px 4px 3px 10px;
+              border: 1px solid var(--tab-border); border-bottom: none; border-radius: 5px 5px 0 0;
+              background: var(--tab-bg); cursor: pointer; position: relative; }
+.ptab { border-radius: 5px; border-bottom: 1px solid var(--tab-border); padding: 2px 10px; opacity: 0.85; }
+.ptab.active { background: var(--tab-active-bg); font-weight: 600; opacity: 1; }
+.tab:hover, .ptab:hover { background: var(--tab-hover-bg); }
+.tab.active, .tab.active:hover { background: var(--tab-active-bg); font-weight: 600; }
+.tab .x, .addbtn { border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tab .x { padding: 0 4px; border-radius: 3px; opacity: 0.6; }
+.addbtn { padding: 0 8px; font-size: 15px; align-self: center; }
+.spacer { flex: 1; }
+.tab .proj { opacity: 0.55; font-weight: 400; }
+
+/* ---- three-cad-viewer chrome mock ---- */
+#app { flex: 1; display: flex; flex-direction: column; border: 1px solid var(--chrome-border); min-height: 0; }
+#toolbar { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--chrome-bg);
+           border-bottom: 1px solid var(--chrome-border); }
+#toolbar i { width: 22px; height: 22px; border-radius: 4px; background: var(--chrome-border); display: inline-block; }
+#toolbar i.gap { width: 10px; background: none; }
+#main { flex: 1; display: flex; min-height: 0; }
+#tree { width: 200px; background: var(--chrome-bg); border-right: 1px solid var(--chrome-border); padding: 8px;
+        color: var(--chrome-fg); overflow: hidden; }
+#tree div { padding: 2px 0; white-space: nowrap; }
+#tree .sub { padding-left: 14px; }
+#tree .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+#view { flex: 1; position: relative; min-width: 0; overflow: hidden; }
+#view canvas { display: block; position: absolute; inset: 0; }
+#overlays { position: absolute; inset: 0; pointer-events: none; }
+#overlays > * { pointer-events: auto; }
+
+/* common bits used by several variants */
+.chipA, .chipB { display: inline-block; min-width: 13px; padding: 0 4px; border-radius: 3px; font-size: 10px; font-weight: 700;
+                 line-height: 15px; text-align: center; color: #fff; }
+.chipA { background: #555; }
+.dark .chipA { background: #888; color: #111; }
+.chipB { background: var(--b); }
+.legend { display: flex; gap: 10px; align-items: center; font-size: 11px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: var(--c); }
+.sidelabel { position: absolute; top: 8px; transform: translateX(-50%); padding: 2px 8px; border-radius: 4px; background: var(--hud-bg);
+             border: 1px solid var(--hud-border); pointer-events: none; white-space: nowrap; }
+.sideline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--hud-border); pointer-events: none; }
+
+/* keys variant */
+.badge { align-self: center; margin: 0 6px 2px; padding: 1px 8px; border-radius: 9px; border: 1px solid var(--tab-border);
+         background: var(--tab-active-bg); white-space: nowrap; font-size: 11px; }
+.badge .mode { font-weight: 700; }
+.badge .mode.flash { animation: flash 0.6s; }
+@keyframes flash { from { background: var(--b); color: #fff; } to { background: transparent; } }
+.toast { position: absolute; left: 50%; top: 14%; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: 6px;
+         background: rgba(0,0,0,0.65); color: #fff; font-size: 14px; pointer-events: none; transition: opacity 0.4s; }
+
+/* peek variant */
+.hud { position: absolute; left: 10px; top: 10px; padding: 6px 10px; border-radius: 6px; background: var(--hud-bg);
+       border: 1px solid var(--hud-border); line-height: 1.5; min-width: 180px; }
+.hud .big { font-size: 15px; font-weight: 600; }
+.hud .hint { opacity: 0.6; font-size: 11px; }
+.peekframe { position: absolute; inset: 0; border: 3px solid var(--b); pointer-events: none !important; }
+
+/* toolbar variant */
+.cmpbar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.seg { display: flex; border: 1px solid var(--hud-border); border-radius: 6px; overflow: hidden; background: var(--hud-bg);
+       box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+.seg button { border: none; background: none; color: var(--tab-fg); font: inherit; padding: 4px 10px; cursor: pointer;
+              border-right: 1px solid var(--hud-border); display: flex; align-items: center; gap: 5px; }
+.seg button:last-child { border-right: none; }
+.seg button.on { background: var(--tab-fg); color: var(--view-bg); }
+.seg button .k { opacity: 0.5; font-size: 10px; }
+.seg .sep { width: 6px; background: var(--hud-border); }
+.subbar { display: flex; gap: 8px; align-items: center; padding: 3px 10px; border-radius: 6px; background: var(--hud-bg);
+          border: 1px solid var(--hud-border); }
+.subbar input[type=range] { width: 200px; }
+
+/* pins variant */
+.tab .chipB { cursor: grab; }
+.tab.dropok { outline: 2px dashed var(--b); outline-offset: -2px; }
+.tab.isB { box-shadow: inset 0 -3px 0 var(--b); }
+.tab.isB.m-overlay { background: var(--b-soft); }
+.tab.m-diffA { box-shadow: inset 0 -3px 0 var(--add); }
+.tab.m-diffB { box-shadow: inset 0 -3px 0 var(--rem); }
+.pinhint { align-self: center; opacity: 0.55; margin-left: 8px; font-size: 11px; white-space: nowrap; }
+
+/* split variant */
+.divider { position: absolute; top: 0; bottom: 0; width: 0; }
+.divider .line { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--b); }
+.divider .handle { position: absolute; top: 50%; left: -11px; width: 22px; height: 44px; margin-top: -22px; border-radius: 11px;
+                   background: var(--b); cursor: ew-resize; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.divider .grab { position: absolute; top: 0; bottom: 0; left: -8px; width: 16px; cursor: ew-resize; }
+.divider .lab { position: absolute; top: 8px; white-space: nowrap; padding: 2px 8px; border-radius: 4px; background: var(--hud-bg);
+                border: 1px solid var(--hud-border); }
+.divider .lab.l { right: 8px; } .divider .lab.r { left: 8px; }
+.divider.parked .lab.l { display: none; }
+.divider.parked .handle { left: auto; right: 0; width: auto; padding: 0 8px; border-radius: 11px 0 0 11px; white-space: nowrap; }
+.cornerlegend { position: absolute; left: 10px; top: 10px; padding: 4px 8px; border-radius: 5px; background: var(--hud-bg); border: 1px solid var(--hud-border); }
+
+/* ---- prototype switcher (not part of the design) ---- */
+#switcher { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 100; background: #111; color: #eee;
+            border-radius: 18px; padding: 6px 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.35); font: 12px ui-monospace, monospace;
+            display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 92vw; }
+#switcher .top { display: flex; gap: 10px; align-items: center; }
+#switcher button { background: #333; color: #eee; border: none; border-radius: 10px; padding: 2px 10px; cursor: pointer; font: inherit; }
+#switcher .name { font-weight: 700; min-width: 240px; text-align: center; }
+#switcher .state, #switcher .help { color: #aaa; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90vw; }
+#switcher .help { color: #8fd; }
+</style>
+</head>
+<body>
+<div id="strip"><div id="projects" class="row"></div><div id="tabs" class="row"></div></div>
+<div id="app">
+    <div id="toolbar"><i></i><i></i><i></i><i class="gap"></i><i></i><i></i><i></i><i></i><i class="gap"></i><i></i><i></i><i></i></div>
+    <div id="main"><div id="tree"></div><div id="view"><div id="overlays"></div></div></div>
+</div>
+<div id="switcher">
+    <div class="top"><button id="prev">&larr;</button><span class="name" id="vname"></span><button id="next">&rarr;</button><button id="themebtn">theme</button></div>
+    <div class="help" id="help"></div>
+    <div class="state" id="state"></div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+const params = new URLSearchParams(location.search);
+const VARIANTS = [
+    ["keys", "Keys only + badge"],
+    ["peek", "Hold to peek"],
+    ["toolbar", "Compare toolbar"],
+    ["pins", "Explicit A/B pins in tabs"],
+    ["split", "Split with divider"],
+];
+const variant = VARIANTS.some(([k]) => k === params.get("variant")) ? params.get("variant") : "keys";
+let dark = params.get("theme") === "dark" || (!params.get("theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+document.documentElement.classList.toggle("dark", dark);
+
+// ------------------------------------------------------------------ models: two projects, a few versions
+const C = { base: 0xd9a84a, up: 0x5b8bd6, rib: 0x5b8bd6, head: 0xc95a4a, sw: 0x4ea866, deck: 0xb08850, wheel: 0x404040, handle: 0x7a7a7a, step: 0xa0a8b0 };
+const box = (s, p, c) => ({ t: "box", s, p, c });
+const cyl = (r, h, p, c, axis = "z") => ({ t: "cyl", r, h, p, c, axis });
+const hole = (r, p, h = 8.6) => ({ t: "hole", r, h, p });
+const rib = (p, c) => ({ t: "rib", p, c });
+const lampMain = {
+    base: box([90, 50, 8], [0, 0, 4], C.base),
+    holeL: hole(4, [25, 12, 4]), holeR: hole(4, [25, -12, 4]),
+    uprightLow: box([10, 40, 32], [-35, 0, 24], C.up),
+    uprightTop: box([10, 40, 20], [-35, 0, 50], C.up),
+    head: cyl(12, 40, [-10, 0, 52], C.head, "x"),
+    switch: box([14, 10, 6], [10, 0, 11], C.sw),
+};
+const TABS = {
+    "lamp/main": { label: "main", parts: lampMain },
+    "lamp/optA": { label: "option A", parts: { ...lampMain,
+        rib: rib([-30, 0, 8], C.rib),                       // material added
+        holeL: hole(4, [36, 12, 4]),                        // hole moved
+        switch: box([14, 10, 6], [12, -16, 11], C.sw) } },  // assembly part moved whole
+    "lamp/optB": { label: "option B", parts: (() => { const p = { ...lampMain,
+        head: cyl(12, 40, [-10, 0, 32], C.head, "x"),       // head follows the shorter upright
+        holeC: hole(4, [0, 0, 4]) };                        // extra hole
+        delete p.uprightTop; return p; })() },              // material removed
+    "lamp/asm": { label: "assembly.step", file: true, parts: Object.fromEntries(Object.entries({ ...lampMain,
+        head: cyl(12, 44, [-8, 0, 52], C.head, "x") }).map(([k, v]) => [k, v.t === "hole" ? v : { ...v, c: C.step }])) },
+    "trolley/main": { label: "main", parts: {
+        deck: box([120, 60, 6], [0, 0, 22], C.deck),
+        w1: cyl(8, 6, [45, 34, 8], C.wheel, "y"), w2: cyl(8, 6, [-45, 34, 8], C.wheel, "y"),
+        w3: cyl(8, 6, [45, -34, 8], C.wheel, "y"), w4: cyl(8, 6, [-45, -34, 8], C.wheel, "y"),
+        post: box([6, 60, 40], [-57, 0, 45], C.handle) } },
+    "trolley/v2": { label: "wheels v2", parts: {
+        deck: box([120, 60, 6], [0, 0, 22], C.deck),
+        w1: cyl(8, 6, [52, 34, 8], C.wheel, "y"), w2: cyl(8, 6, [-52, 34, 8], C.wheel, "y"),
+        w3: cyl(8, 6, [52, -34, 8], C.wheel, "y"), w4: cyl(8, 6, [-52, -34, 8], C.wheel, "y"),
+        post: box([6, 60, 40], [-57, 0, 45], C.handle), bar: cyl(4, 64, [-57, 0, 68], C.handle, "y") } },
+};
+const PROJECTS = { lamp: ["lamp/main", "lamp/optA", "lamp/optB", "lamp/asm"], trolley: ["trolley/main", "trolley/v2"] };
+const projectOf = (id) => id.split("/")[0];
+
+// ------------------------------------------------------------------ state
+const S = {
+    active: "lamp/optB",      // A: the tab on screen
+    B: "lamp/main",           // B: the previously viewed tab, or the pinned one
+    pinned: variant === "pins",
+    mode: "A",                // A | overlay | side | diff | fade | split
+    peek: null,               // a mode shown while a key is held (peek variant)
+    fade: 0.5, split: 0.5, last: "",
+    lastOf: { lamp: "lamp/optB", trolley: "trolley/main" },
+};
+const label = (id, withProj) => !id ? "none" : (withProj || projectOf(id) !== projectOf(S.active) ? projectOf(id) + "/" : "") + TABS[id].label;
+const MODE_NAMES = { A: "single", overlay: "overlay", side: "side by side", diff: "diff", fade: "fade", split: "split" };
+
+function setActive(id) { S.active = id; S.lastOf[projectOf(id)] = id; }
+function swap() { if (!S.B) return; const a = S.active; setActive(S.B); S.B = a; }
+// Clicking a tab: B follows (`cd -`) unless pinned; clicking B swaps.
+function clickTab(id, shift) {
+    if (shift) { if (id !== S.active) { S.B = id; S.pinned = true; } S.last = `shift-click ${label(id)}`; return update(); }
+    if (id === S.active) return;
+    if (id === S.B) swap();
+    else { if (!S.pinned && variant !== "pins") S.B = S.active; setActive(id); }
+    S.last = `click ${label(id)}`;
+    update();
+}
+function setMode(m, why) {
+    S.mode = S.mode === m ? "A" : m;
+    if (!S.B) S.mode = "A";
+    S.last = why;
+    update(true);
+}
+function clearPair() { S.B = null; S.pinned = false; S.mode = "A"; S.last = "cleared pair"; update(); }
+
+// ------------------------------------------------------------------ three.js
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.prepend(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
+camera.position.set(115, -145, 105);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 25);
+controls.update();
+
+function geometryOf(part) {
+    let g;
+    if (part.t === "box") g = new THREE.BoxGeometry(...part.s);
+    else if (part.t === "cyl" || part.t === "hole") {
+        g = new THREE.CylinderGeometry(part.r, part.r, part.h, 40);
+        if (part.t === "hole" || part.axis === "z") g.rotateX(Math.PI / 2);
+        else if (part.axis === "x") g.rotateZ(Math.PI / 2);
+    } else if (part.t === "rib") {
+        const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(22, 0), new THREE.Vector2(0, 26)]);
+        g = new THREE.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: false });
+        g.rotateX(Math.PI / 2); g.translate(0, 4, 0);
+    }
+    return g;
+}
+const sig = (p) => JSON.stringify([p.t, p.s, p.r, p.h, p.p, p.axis]);
+
+// style: {color, opacity, edges, edgeColor}
+function addPart(group, part, style) {
+    const g = geometryOf(part);
+    const transparent = style.opacity < 1;
+    const mat = new THREE.MeshStandardMaterial({ color: style.color, roughness: 0.6, metalness: 0.05, transparent,
+        opacity: style.opacity, depthWrite: !transparent, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(...part.p);
+    group.add(mesh);
+    if (style.edges !== false) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25),
+            new THREE.LineBasicMaterial({ color: style.edgeColor ?? 0x222222, transparent: true, opacity: style.edgeOpacity ?? 0.7 }));
+        e.position.copy(mesh.position);
+        group.add(e);
+    }
+}
+function solidGroup(id) {
+    const grp = new THREE.Group();
+    for (const p of Object.values(TABS[id].parts))
+        addPart(grp, p, p.t === "hole" ? { color: 0x1c1c1c, opacity: 1, edges: false } : { color: p.c, opacity: 1 });
+    return grp;
+}
+function ghostGroup(id, skipSameAs) {
+    // parts identical in A are left out: a ghost over a coincident solid only tints it
+    const grp = new THREE.Group(), same = skipSameAs ? TABS[skipSameAs].parts : {};
+    const bc = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--b").trim());
+    for (const [k, p] of Object.entries(TABS[id].parts)) if (p.t !== "hole" && !(same[k] && sig(same[k]) === sig(p)))
+        addPart(grp, p, { color: bc, opacity: 0.22, edgeColor: bc, edgeOpacity: 0.9 });
+    return grp;
+}
+function diffGroup(a, b) {
+    const grp = new THREE.Group();
+    const pa = TABS[a].parts, pb = TABS[b].parts;
+    const ADD = 0x2fa84f, REM = 0xe0443a, COMMON = dark ? 0x8a8a8a : 0xc4c4c4;
+    for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) {
+        const x = pa[k], y = pb[k];
+        if (x && y && sig(x) === sig(y)) { addPart(grp, x, x.t === "hole" ? { color: 0x333333, opacity: 1, edges: false } : { color: COMMON, opacity: 1 }); continue; }
+        // a hole only in A is removed material; a hole only in B is material A added
+        if (x) addPart(grp, x, x.t === "hole" ? { color: REM, opacity: 1, edges: false } : { color: ADD, opacity: 1 });
+        if (y) addPart(grp, { ...y, h: y.h ? y.h + 0.4 : y.h }, y.t === "hole" ? { color: ADD, opacity: 1, edges: false } : { color: REM, opacity: 0.45, edgeColor: REM });
+    }
+    return grp;
+}
+const sceneCache = new Map();
+function scene(key, build) {
+    if (!sceneCache.has(key)) {
+        const s = new THREE.Scene();
+        s.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.4));
+        const d = new THREE.DirectionalLight(0xffffff, 1.6); s.add(d); s.userData.light = d;
+        s.add(build());
+        sceneCache.set(key, s);
+    }
+    return sceneCache.get(key);
+}
+const sSolid = (id) => scene("s|" + id, () => solidGroup(id));
+const sOverlay = (a, b) => scene(`o|${a}|${b}`, () => { const g = new THREE.Group(); g.add(solidGroup(a), ghostGroup(b, a)); return g; });
+const sDiff = (a, b) => scene(`d|${a}|${b}`, () => diffGroup(a, b));
+
+// fade: render both into targets, then cross-fade two screen quads
+const rtA = new THREE.WebGLRenderTarget(1, 1, { samples: 4 }), rtB = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+const fadeScene = new THREE.Scene(), fadeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const qA = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: rtA.texture, depthTest: false }));
+const qB = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: rtB.texture, transparent: true, depthTest: false }));
+qB.renderOrder = 1; fadeScene.add(qA, qB);
+
+let W = 1, H = 1;
+new ResizeObserver(() => {
+    W = view.clientWidth; H = view.clientHeight;
+    renderer.setSize(W, H);
+    rtA.setSize(W * devicePixelRatio, H * devicePixelRatio); rtB.setSize(W * devicePixelRatio, H * devicePixelRatio);
+    drawOverlays();
+}).observe(view);
+
+function draw(sc, x = 0, w = W) {
+    // full-view camera; x, w only clip (the split variant draws A and B side by side through one camera)
+    sc.userData.light?.position.copy(camera.position);
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+    renderer.setViewport(0, 0, W, H);
+    renderer.setScissor(x, 0, w, H);
+    renderer.render(sc, camera);
+}
+function shownMode() { return S.peek ?? S.mode; }
+function frame() {
+    requestAnimationFrame(frame);
+    renderer.setClearColor(dark ? 0x444444 : 0xffffff);
+    renderer.setScissorTest(true);
+    const m = shownMode(), a = S.active, b = S.B;
+    if (m === "B" && b) draw(sSolid(b));
+    else if (m === "overlay" && b) draw(sOverlay(a, b));
+    else if (m === "diff" && b) draw(sDiff(a, b));
+    else if (m === "side" && b) {
+        const h = Math.floor(W / 2);
+        // same camera in both halves, zoomed out so a half shows the whole model
+        camera.aspect = h / H; camera.zoom = 0.6; camera.updateProjectionMatrix();
+        for (const [sc, x] of [[sSolid(a), 0], [sSolid(b), h]]) {
+            sc.userData.light.position.copy(camera.position);
+            renderer.setViewport(x, 0, h, H); renderer.setScissor(x, 0, h, H); renderer.render(sc, camera);
+        }
+        camera.zoom = 1;
+    } else if (m === "split" && b) {
+        const x = Math.round(S.split * W);
+        // same full-width camera both sides: left of the line A, right B
+        draw(sSolid(a), 0, x); draw(sSolid(b), x, W - x);
+    } else if (m === "fade" && b) {
+        camera.aspect = W / H; camera.updateProjectionMatrix();
+        renderer.setScissorTest(false);
+        for (const [sc, rt] of [[sSolid(a), rtA], [sSolid(b), rtB]]) {
+            sc.userData.light.position.copy(camera.position);
+            renderer.setRenderTarget(rt); renderer.render(sc, camera);
+        }
+        renderer.setRenderTarget(null);
+        qB.material.opacity = S.fade;
+        renderer.setViewport(0, 0, W, H); renderer.render(fadeScene, fadeCam);
+    } else draw(sSolid(a));
+}
+
+// ------------------------------------------------------------------ DOM helpers
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const overlays = document.getElementById("overlays");
+const legend = (a, b) => { const l = $("div", "legend");
+    for (const [t, c] of [[`added in ${label(a)}`, "var(--add)"], [`only in ${label(b)}`, "var(--rem)"], ["common", "var(--common)"]]) {
+        const s = $("span", null, t); s.style.setProperty("--c", c); l.append(s); }
+    return l; };
+
+function drawStrip() {
+    const pr = document.getElementById("projects"), tr = document.getElementById("tabs");
+    pr.replaceChildren(); tr.replaceChildren();
+    for (const p of Object.keys(PROJECTS)) {
+        const t = $("div", "ptab" + (p === projectOf(S.active) ? " active" : ""), p);
+        t.addEventListener("click", (e) => clickTab(S.lastOf[p], e.shiftKey));
+        pr.append(t);
+    }
+    for (const id of PROJECTS[projectOf(S.active)]) {
+        const t = $("div", "tab" + (id === S.active ? " active" : ""));
+        t.dataset.id = id;
+        t.append($("span", "lbl", TABS[id].label), $("button", "x", "×"));
+        t.addEventListener("click", (e) => clickTab(id, e.shiftKey));
+        decorateTab?.(t, id);
+        tr.append(t);
+    }
+    tr.append($("button", "addbtn", "+"));
+    stripExtras?.(tr);
+}
+function drawTree() {
+    const t = document.getElementById("tree");
+    t.replaceChildren($("div", null, "▾ " + projectOf(S.active) + " · " + TABS[S.active].label));
+    for (const [k, p] of Object.entries(TABS[S.active].parts)) if (p.t !== "hole") {
+        const d = $("div", "sub"); const dot = $("span", "dot"); dot.style.background = "#" + p.c.toString(16).padStart(6, "0");
+        d.append(dot, k); t.append(d);
+    }
+}
+function sideLabels() {
+    if (shownMode() !== "side" || !S.B) return [];
+    const l = $("div", "sidelabel"); l.style.left = "25%"; l.innerHTML = `<span class="chipA">A</span> ${label(S.active)}`;
+    const r = $("div", "sidelabel"); r.style.left = "75%"; r.innerHTML = `<span class="chipB">B</span> ${label(S.B)}`;
+    const line = $("div", "sideline"); line.style.left = "50%";
+    return [line, l, r];
+}
+
+// ------------------------------------------------------------------ variants
+// Each variant may define: decorateTab(el, id), stripExtras(row), overlay() -> [elements], keydown/keyup, help
+let decorateTab = null, stripExtras = null, overlay = () => [], onKeyDown = () => false, onKeyUp = () => {}, help = "";
+let toastTimer;
+function toast(text) {
+    let t = document.getElementById("toast");
+    if (!t) { t = $("div", "toast"); t.id = "toast"; view.append(t); }
+    t.textContent = text; t.style.opacity = 1;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.opacity = 0), 900);
+}
+const basicKeys = (e) => {
+    if (e.key === "q") { swap(); S.last = "q swap"; update(true); return true; }
+    if (e.key === "o") { setMode("overlay", "o"); return true; }
+    if (e.key === "O") { setMode("side", "O"); return true; }
+    if (e.key === "d") { setMode("diff", "d"); return true; }
+    return false;
+};
+
+if (variant === "keys") {
+    help = "q swap A/B · o overlay · O side by side · d diff (press again to leave) · click = B follows · shift-click pins B";
+    stripExtras = (row) => {
+        row.append($("span", "spacer"));
+        const b = $("span", "badge");
+        b.innerHTML = S.B
+            ? `A: <b>${label(S.active)}</b> · B: ${label(S.B)}${S.pinned ? " (pinned)" : ""} · <span class="mode">${MODE_NAMES[S.mode]}</span>`
+            : `A: <b>${label(S.active)}</b> · no B`;
+        row.append(b);
+    };
+    onKeyDown = basicKeys;
+    overlay = () => {
+        const out = sideLabels();
+        if (S.mode !== "A" && S._flash) toast(S.mode === "overlay" ? `overlay · ghost = ${label(S.B)}` : S.mode === "diff" ? `diff ${label(S.B)} → ${label(S.active)}` : MODE_NAMES[S.mode]);
+        if (S.mode === "A" && S._flash && S.last.startsWith("q")) toast(`A: ${label(S.active)}`);
+        return out;
+    };
+}
+
+if (variant === "peek") {
+    help = "hold q: see B · hold o: overlay · hold d: diff (release = back) · tap q swaps, tap o/d latches · O side by side";
+    const held = {};
+    const PEEK = { q: "B", o: "overlay", d: "diff" };
+    onKeyDown = (e) => {
+        if (e.key === "O") { setMode("side", "O"); return true; }
+        if (!(e.key in PEEK)) return false;
+        if (e.repeat || held[e.key]) return true;
+        held[e.key] = { t: performance.now(), timer: setTimeout(() => { held[e.key].peeking = true; S.peek = PEEK[e.key]; S.last = `holding ${e.key}`; update(); }, 180) };
+        return true;
+    };
+    onKeyUp = (e) => {
+        const h = held[e.key]; if (!h) return; delete held[e.key];
+        clearTimeout(h.timer);
+        if (h.peeking) { S.peek = null; S.last = `released ${e.key}`; update(); return; }
+        if (e.key === "q") { swap(); S.last = "tap q: swap"; update(); }
+        else setMode(PEEK[e.key], `tap ${e.key}: latch`);
+    };
+    overlay = () => {
+        const m = shownMode(), hud = $("div", "hud"), out = [hud, ...sideLabels()];
+        if (!S.B) { hud.innerHTML = `<div class="big">${label(S.active)}</div><div class="hint">shift-click a tab to set B</div>`; return out; }
+        const what = m === "B" ? `<span class="chipB">B</span> ${label(S.B)}` : m === "overlay" ? `<span class="chipA">A</span> ${label(S.active)} + <span class="chipB">B</span> ghost`
+            : m === "diff" ? `diff` : m === "side" ? "side by side" : `<span class="chipA">A</span> ${label(S.active)}`;
+        const state = S.peek ? "held: release to go back" : S.mode !== "A" ? `latched: tap ${S.mode === "side" ? "O" : S.mode[0]} again to leave` : "";
+        hud.innerHTML = `<div class="big">${what}</div>` +
+            (m === "B" ? `<div>A ${label(S.active)} underneath</div>` : `<div>B: ${label(S.B)}${S.pinned ? " (pinned)" : ""}</div>`) +
+            (state ? `<div class="hint">${state}</div>` : `<div class="hint">hold q to peek at B</div>`);
+        if (m === "diff") hud.append(legend(S.active, S.B));
+        if (S.peek) out.push(Object.assign($("div", "peekframe"), {}));
+        return out;
+    };
+}
+
+if (variant === "toolbar") {
+    help = "toolbar or keys: q swap · o A+B fade · O side · d diff · [ ] nudge fade · × ends the pair · shift-click pins B";
+    onKeyDown = (e) => {
+        if (e.key === "o") { setMode("fade", "o"); return true; }
+        if ((e.key === "[" || e.key === "]") && S.mode === "fade") { S.fade = Math.min(1, Math.max(0, S.fade + (e.key === "]" ? 0.1 : -0.1))); S.last = e.key; update(); return true; }
+        return basicKeys(e);
+    };
+    overlay = () => {
+        const out = sideLabels();
+        if (!S.B) return out;
+        const bar = $("div", "cmpbar"), seg = $("div", "seg");
+        // pair members by name, in strip order, so a swap doesn't move the buttons
+        const order = Object.values(PROJECTS).flat();
+        const pair = [S.active, S.B].sort((x, y) => order.indexOf(x) - order.indexOf(y));
+        for (const id of pair) {
+            const b = $("button", S.mode === "A" && id === S.active ? "on" : "");
+            b.innerHTML = `<span class="${id === S.active ? "chipA" : "chipB"}">${id === S.active ? "A" : "B"}</span>${label(id)}${id === S.B && S.pinned ? ' <span class="k">pinned</span>' : ""}`;
+            b.onclick = () => { if (id !== S.active) swap(); S.mode = "A"; S.last = "toolbar: " + label(id); update(); };
+            seg.append(b);
+        }
+        seg.append($("span", "sep"));
+        for (const [m, t, k] of [["fade", "A+B", "o"], ["side", "A∣B", "O"], ["diff", "diff", "d"]]) {
+            const b = $("button", S.mode === m ? "on" : ""); b.innerHTML = `${t} <span class="k">${k}</span>`;
+            b.onclick = () => setMode(m, "toolbar: " + t); seg.append(b);
+        }
+        const x = $("button", null, "×"); x.title = "End the comparison"; x.onclick = clearPair; seg.append(x);
+        bar.append(seg);
+        if (S.mode === "fade") {
+            const sub = $("div", "subbar"), r = $("input"); r.type = "range"; r.min = 0; r.max = 1; r.step = 0.01; r.value = S.fade;
+            r.oninput = () => { S.fade = +r.value; S.last = "fade slider"; updateState(); };
+            sub.append($("span", null, label(S.active)), r, $("span", null, label(S.B))); bar.append(sub);
+        }
+        if (S.mode === "diff") { const sub = $("div", "subbar"); sub.append(legend(S.active, S.B)); bar.append(sub); }
+        out.push(bar);
+        return out;
+    };
+}
+
+if (variant === "pins") {
+    help = "shift-click or drag the B chip to choose B (no automatic B) · click the B chip: overlay → side → diff → off · keys q o O d · × on chip clears";
+    const CYCLE = ["A", "overlay", "side", "diff"];
+    decorateTab = (t, id) => {
+        const lbl = t.querySelector(".lbl");
+        if (id === S.active) {
+            const a = $("span", "chipA", S.mode === "diff" && S.B ? "A +" : "A"); lbl.before(a);
+            if (S.mode === "diff" && S.B) t.classList.add("m-diffA");
+        }
+        if (id === S.B) {
+            const suffix = { A: "", overlay: " ghost", side: " right", diff: " −" }[S.mode];
+            const b = $("span", "chipB", "B" + suffix); b.draggable = true; b.title = "Click: next compare mode. Drag onto another tab: compare with that.";
+            b.addEventListener("click", (e) => { e.stopPropagation(); S.mode = CYCLE[(CYCLE.indexOf(S.mode) + 1) % CYCLE.length]; S.last = "B chip click"; update(true); });
+            b.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", "B"));
+            lbl.before(b);
+            t.classList.add("isB", "m-" + S.mode);
+            if (S.mode === "diff") t.classList.add("m-diffB");
+            const x = t.querySelector(".x"); x.textContent = "⊘"; x.title = "Stop comparing with this tab";
+            x.onclick = (e) => { e.stopPropagation(); clearPair(); };
+        }
+        t.addEventListener("dragover", (e) => { if (id !== S.active) { e.preventDefault(); t.classList.add("dropok"); } });
+        t.addEventListener("dragleave", () => t.classList.remove("dropok"));
+        t.addEventListener("drop", (e) => { e.preventDefault(); S.B = id; S.pinned = true; S.last = "dropped B on " + label(id); update(); });
+    };
+    stripExtras = (row) => {
+        if (!S.B) row.append($("span", "pinhint", "shift-click a tab to compare it with this one"));
+        else if (projectOf(S.B) !== projectOf(S.active)) row.append($("span", "pinhint", `B: ${label(S.B)} (other project)`));
+    };
+    onKeyDown = basicKeys;
+    overlay = () => {
+        const out = sideLabels();
+        if (S.mode === "diff" && S.B) { const l = $("div", "cornerlegend"); l.append(legend(S.active, S.B)); out.push(l); }
+        return out;
+    };
+}
+
+if (variant === "split") {
+    help = "drag the B grip in from the right edge · o split at middle / park · q swap sides · d diff · double-click divider: centre";
+    onKeyDown = (e) => {
+        if (e.key === "o") { setMode("split", "o"); return true; }
+        if (e.key === "O") return true;
+        return basicKeys(e);
+    };
+    overlay = () => {
+        if (!S.B) return [];
+        const out = [];
+        if (S.mode === "diff") { const l = $("div", "cornerlegend"); l.append(legend(S.active, S.B)); out.push(l); }
+        const inSplit = S.mode === "split", d = $("div", "divider" + (inSplit ? "" : " parked"));
+        d.style.left = (inSplit ? S.split * W : W) + "px";
+        if (S.mode === "diff") return out;
+        d.append($("div", "line"));
+        const grab = $("div", "grab"); d.append(grab);
+        const lab = (cls, html) => { const e = $("div", "lab " + cls); e.innerHTML = html; return e; };
+        d.append(lab("l", `<span class="chipA">A</span> ${label(S.active)} ◂`), lab("r", `▸ <span class="chipB">B</span> ${label(S.B)}${S.pinned ? " (pinned)" : ""}`));
+        const h = $("div", "handle", inSplit ? "⇔" : `‹ B ${label(S.B)}`); d.append(h);
+        if (!inSplit) { d.querySelector(".lab.r").style.display = "none"; d.querySelector(".line").style.opacity = 0.5; }
+        const startDrag = (e) => {
+            e.preventDefault();
+            const box = view.getBoundingClientRect();
+            const move = (ev) => { S.split = Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width)); S.mode = "split"; S.last = "drag divider"; d.classList.remove("parked"); d.style.left = S.split * W + "px"; updateState(); };
+            const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); if (S.split > 0.98) { S.mode = "A"; S.split = 0.5; } update(); };
+            addEventListener("pointermove", move); addEventListener("pointerup", up);
+        };
+        h.addEventListener("pointerdown", startDrag); grab.addEventListener("pointerdown", startDrag);
+        d.addEventListener("dblclick", () => { S.split = 0.5; S.mode = "split"; update(); });
+        out.push(d);
+        return out;
+    };
+}
+
+// ------------------------------------------------------------------ update + switcher
+function drawOverlays() { overlays.replaceChildren(...overlay()); }
+function updateState() {
+    document.getElementById("state").textContent =
+        `A=${label(S.active, true)}  B=${label(S.B, true)}${S.pinned ? " (pinned)" : S.B ? " (last viewed)" : ""}  mode=${S.mode}` +
+        (S.peek ? `  showing=${S.peek} (held)` : "") + (S.mode === "fade" ? `  fade=${S.fade.toFixed(2)}` : "") +
+        (S.mode === "split" ? `  split=${S.split.toFixed(2)}` : "") + `  last: ${S.last || "-"}`;
+}
+function update(flash = false) {
+    S._flash = flash;
+    drawStrip(); drawTree(); drawOverlays(); updateState();
+    S._flash = false;
+}
+const idx = VARIANTS.findIndex(([k]) => k === variant);
+document.getElementById("vname").textContent = `${idx + 1}/${VARIANTS.length} ${variant} (${VARIANTS[idx][1]})`;
+document.getElementById("help").textContent = help;
+const go = (d) => { params.set("variant", VARIANTS[(idx + d + VARIANTS.length) % VARIANTS.length][0]); params.delete("do"); location.search = params; };
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+document.getElementById("themebtn").onclick = () => { params.set("theme", dark ? "light" : "dark"); location.search = params; };
+
+const typing = (e) => e.target.closest?.("input:not([type=range]), textarea, [contenteditable]");
+addEventListener("keydown", (e) => {
+    if (typing(e)) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (e.target.matches?.("input")) return; go(e.key === "ArrowLeft" ? -1 : 1); return; }
+    if (onKeyDown(e)) e.preventDefault();
+});
+addEventListener("keyup", (e) => { if (!typing(e)) onKeyUp(e); });
+
+update();
+frame();
+
+// scripted actions for screenshots: ?do=key:o,hold:q,click:lamp/optA,shift:lamp/main,fade:0.3,split:0.3
+(async () => {
+    const steps = (params.get("do") || "").split(",").filter(Boolean);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const s of steps) {
+        const [k, v] = [s.slice(0, s.indexOf(":")), s.slice(s.indexOf(":") + 1)];
+        const ev = (type) => dispatchEvent(new KeyboardEvent(type, { key: v }));
+        if (k === "key") { ev("keydown"); await wait(30); ev("keyup"); }
+        else if (k === "hold") { ev("keydown"); await wait(300); }
+        else if (k === "click" || k === "shift") clickTab(v, k === "shift");
+        else if (k === "fade") { S.fade = +v; update(); }
+        else if (k === "split") { S.split = +v; S.mode = "split"; update(); }
+        await wait(50);
+    }
+    document.body.dataset.ready = "1";
+})();
+</script>
+</body>
+</html>

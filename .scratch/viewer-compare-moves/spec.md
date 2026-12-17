@@ -48,8 +48,8 @@ carriage (2 moved, 1 moved and changed, 27 changed). Decided with Felix on 2026-
   until it is turned off. **No speed control and no scrubbing** (Felix). Red, green and grey stay put; only moved
   parts and their pieces travel, with their labels.
 - **Tiny moves are exaggerated** in the animation only: a move under 1 % of the model's size (and under 2°) is
-  shown up to ×10, capped at 5 % of the model and 30°; its label then says `(shown ×10)`. At rest the parts are
-  where they really are.
+  shown up to ×10, capped at 5 % of the model, so ×5 to ×10 (a turn under 2° needs no cap: ×10 is under 20°); its
+  label then says `(shown ×N)` with the factor used, rounded. At rest the parts are where they really are.
 - Greyed outside diff mode, and while the diff has no moved parts ("no moved parts").
 
 ## Later

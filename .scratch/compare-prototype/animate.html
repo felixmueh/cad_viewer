@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Question: what should an "animate" toggle look like across the compare modes, for an
+  assembly whose parts moved and changed between version B (old, t = 0) and version A (new, t = 1)?
+  Data: build/anim/data.js (or ?data=generic -> build/anim-generic/data.js), written by build_animation.py.
+  Three choreography variants, switchable with ?variant= or the bottom bar (←/→): together | staged | onion
+  Keys: k move look in diff (solid | tint | edges), n move colour (orange | blue | violet), g shape changes on/off, c tint in blink;  q blink (own colours)  o overlay (B as edges)  d diff  m animation on/off  space play/pause
+        x exaggerate tiny moves  s static look alongside  l labels  f frame moved parts  a frame all
+  Screenshot params: mode=diff|overlay|blink  anim=0|1  t=0..1 (freezes the timeline)  split=1  x=1  labels=0
+        changes=0  focus=moved  view=iso|below|front|side|top  w=, h= are the window's; hud=0 hides the panel
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>PROTOTYPE compare animation</title>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; font: 12px system-ui, sans-serif; color: #333; background: #fff; }
+canvas { display: block; }
+#hud { position: absolute; top: 8px; left: 8px; width: 300px; background: rgba(255,255,255,0.92);
+       border: 1px solid #ccc; border-radius: 6px; padding: 8px 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+#hud h1 { font-size: 13px; margin: 0 0 4px; }
+#hud .pair { color: #666; margin-bottom: 6px; }
+#hud button { font: inherit; padding: 2px 7px; margin: 1px 1px; border: 1px solid #bbb; border-radius: 4px;
+              background: #f4f4f4; cursor: pointer; }
+#hud button.on { background: #333; color: #fff; border-color: #333; }
+#hud kbd { font: 10px ui-monospace, monospace; opacity: 0.65; }
+#hud .row { margin: 3px 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#slider { flex: 1; }
+#legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
+#moved { margin-top: 6px; max-height: 160px; overflow: auto; }
+#moved div { cursor: pointer; padding: 1px 0; }
+#moved div:hover { text-decoration: underline; }
+#state { margin-top: 6px; font: 10.5px ui-monospace, monospace; color: #555; white-space: pre-wrap; border-top: 1px solid #ddd; padding-top: 4px; }
+.labels { position: absolute; top: 0; pointer-events: none; overflow: hidden; }
+.lbl { position: absolute; transform: translate(14px, -50%); font: 11px system-ui, sans-serif; white-space: nowrap;
+       padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,0.85); color: var(--mv); border: 1px solid var(--mv); }
+.lbl::before { content: ""; position: absolute; left: -14px; top: 50%; width: 13px; border-top: 1px solid var(--mv); }
+.half { position: absolute; top: 8px; font: 600 12px system-ui, sans-serif; color: #555; background: rgba(255,255,255,0.85);
+        padding: 1px 6px; border-radius: 3px; pointer-events: none; }
+#divider { position: absolute; top: 0; bottom: 0; width: 1px; background: #bbb; display: none; }
+#hover { position: absolute; pointer-events: none; font: 11px system-ui, sans-serif; background: #222; color: #fff;
+         padding: 2px 6px; border-radius: 3px; display: none; }
+/* prototype variant switcher: obviously not part of the design */
+#switcher { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+            gap: 10px; background: #111; color: #fff; padding: 6px 12px; border-radius: 999px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.35); font: 600 12px system-ui, sans-serif; z-index: 10; }
+#switcher button { background: none; border: none; color: #fff; font-size: 15px; cursor: pointer; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div id="hud">
+    <h1>PROTOTYPE: animated compare</h1>
+    <div class="pair" id="pair"></div>
+    <div class="row">
+        <button data-mode="blink">blink <kbd>q</kbd></button>
+        <button data-mode="overlay">overlay <kbd>o</kbd></button>
+        <button data-mode="diff">diff <kbd>d</kbd></button>
+    </div>
+    <div class="row">
+        <button id="anim">animate <kbd>m</kbd></button>
+        <button id="play">pause <kbd>space</kbd></button>
+        <button id="exag">×10 tiny moves <kbd>x</kbd></button>
+    </div>
+    <div class="row"><span>B</span><input type="range" id="slider" min="0" max="1000" value="0" /><span>A</span></div>
+    <div class="row">
+        <button id="split">static alongside <kbd>s</kbd></button>
+        <button id="labels">labels <kbd>l</kbd></button>
+        <button id="frame">frame moved <kbd>f</kbd></button>
+        <button id="changes">shape changes <kbd>g</kbd></button>
+        <button id="mlook">move look <kbd>k</kbd></button>
+        <button id="mcol">move colour <kbd>n</kbd></button>
+    </div>
+    <div id="legend"></div>
+    <div id="moved"></div>
+    <div id="state"></div>
+</div>
+<div id="divider"></div>
+<div class="labels" id="labels0"></div>
+<div class="labels" id="labels1"></div>
+<div class="half" id="half0"></div>
+<div class="half" id="half1"></div>
+<div id="hover"></div>
+<div id="switcher"><button id="prev">←</button><span id="vname"></span><button id="next">→</button></div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+const params = new URLSearchParams(location.search);
+const VARIANTS = [
+    ["together", "move and shape change on one timeline"],
+    ["staged", "move first, then the shape changes"],
+    ["onion", "together, plus a trail of faint copies along the move"],
+];
+const COL = { removed: 0xd9261e, added: 0x26b33f, common: 0x9a9a9a, moved: 0xe07000, edgeB: 0x1f5fff, edge: 0x222222 };
+const S = {
+    variant: VARIANTS.some(([k]) => k === params.get("variant")) ? params.get("variant") : "together",
+    mode: ["blink", "overlay", "diff"].includes(params.get("mode")) ? params.get("mode") : "diff",
+    anim: params.get("anim") !== "0",
+    playing: !params.has("t"),
+    phase: Number(params.get("t") ?? 0),    // 0 = B, 1 = A; with the timeline paused, the slider sets it
+    clock: 0,                               // seconds into the ping-pong loop
+    blinkT: 1,                              // the blink mode without animation: 0 shows B, 1 shows A
+    exag: params.get("x") === "1",
+    split: params.get("split") === "1",
+    labels: params.get("labels") !== "0",
+    tint: true,
+    changes: params.get("changes") !== "0",  // off: changed parts drawn like identical ones, so only moves stand out
+    hover: "",
+    // how a moved part shows in diff: solid body, translucent tint + coloured edges, or grey body + coloured edges
+    mlook: ["solid", "tint", "edges"].includes(params.get("move")) ? params.get("move") : "tint",
+    mcol: ["orange", "blue", "violet"].includes(params.get("mcol")) ? params.get("mcol") : "blue",
+};
+const MOVE_COLS = { orange: 0xe07000, blue: 0x1f6fff, violet: 0x8a3ffc };
+const MLOOKS = ["solid", "tint", "edges"];
+// the body of a moved part (the whole part, or the common piece of a moved+changed one) in the diff
+function movedBody() {
+    const c = COL.moved;
+    if (S.mlook === "solid") return { color: c, face: 1, edge: 0.8 };
+    if (S.mlook === "tint") return { color: c, face: 0.35, edge: 1, edgeColor: c };
+    return { color: COL.common, face: 0.18, edge: 1, edgeColor: c };
+}
+const movedGhost = () => S.mlook === "solid"
+    ? { color: COL.moved, face: 0.15, edge: 0.3, edgeColor: COL.moved }
+    : { color: COL.moved, face: 0, edge: 0.35, edgeColor: COL.moved };      // edges only at B's pose
+function applyMoveColour() {
+    COL.moved = MOVE_COLS[S.mcol];
+    document.documentElement.style.setProperty("--mv", "#" + COL.moved.toString(16).padStart(6, "0"));
+    if (typeof drawLegend === "function") drawLegend();
+}
+const LOOP = { pause: 1.0, move: 2.2 };     // seconds: pause at B, move to A, pause at A, move back
+const EXAG = 10;
+
+// ------------------------------------------------------------------ data
+const dataDir = params.get("data") === "generic" ? "build/anim-generic" : "build/anim";
+await new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = dataDir + "/data.js"; s.onload = ok;
+    s.onerror = () => { document.body.innerHTML = `<p style="padding:20px">No ${dataDir}/data.js: run build_animation.py first.</p>`; fail(); };
+    document.head.append(s);
+});
+const M = window.COMPARE_DATA.manifest;
+const bin = Uint8Array.from(atob(window.COMPARE_DATA.bin), (c) => c.charCodeAt(0)).buffer;
+const lo = new THREE.Vector3(...M.bbox[0]), hi = new THREE.Vector3(...M.bbox[1]);
+const center = lo.clone().add(hi).multiplyScalar(0.5), diag = lo.distanceTo(hi);
+
+// ------------------------------------------------------------------ three.js
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setClearColor(0xffffff);
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.5));
+const camera = new THREE.PerspectiveCamera(30, 1, diag / 100, diag * 20);
+const light = new THREE.DirectionalLight(0xffffff, 1.5);
+camera.add(light); light.position.set(1, 1, 2);
+scene.add(camera);
+const controls = new OrbitControls(camera, renderer.domElement);
+
+const VIEWS = { iso: [1, -1.2, 0.9], below: [1, -1.2, -0.7], front: [0, -1, 0.05], side: [1, 0, 0.05], top: [0, -0.01, 1] };
+function frame(box, view = params.get("view") || "iso") {
+    const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
+    const dir = new THREE.Vector3(...VIEWS[view] || VIEWS.iso).normalize();
+    const aspect = S.split ? (innerWidth / 2) / innerHeight : innerWidth / innerHeight;
+    const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, aspect) * 1.05;
+    camera.position.copy(c).addScaledVector(dir, dist);
+    controls.target.copy(c);
+    controls.update();
+}
+
+const f32 = ([off, n]) => new Float32Array(bin, off, n);
+const u32 = ([off, n]) => new Uint32Array(bin, off, n);
+function makePiece(pc) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(f32(pc.pos), 3));
+    g.setIndex(new THREE.BufferAttribute(u32(pc.idx), 1));
+    g.computeVertexNormals();
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute("position", new THREE.BufferAttribute(f32(pc.lines), 3));
+    return { g, lg };
+}
+// One drawable: a mesh plus its edges, own materials (each is styled every frame), placed by a matrix.
+function drawable(geo) {
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.65, metalness: 0.05, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const mesh = new THREE.Mesh(geo.g, mat);
+    const lines = new THREE.LineSegments(geo.lg, new THREE.LineBasicMaterial({ transparent: true }));
+    for (const o of [mesh, lines]) { o.matrixAutoUpdate = false; o.visible = false; scene.add(o); }
+    return { mesh, lines };
+}
+const NONE = { face: 0, edge: 0 };
+function style(d, s, matrix) {
+    // s: {color, face (opacity), edge (opacity), edgeColor}
+    const { mesh, lines } = d;
+    mesh.visible = s.face > 0.004;
+    lines.visible = (s.edge ?? 0) > 0.004;
+    if (mesh.visible) {
+        const m = mesh.material;
+        m.color.set(s.color);
+        m.opacity = s.face;
+        const tr = s.face < 0.999;
+        if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
+        m.depthWrite = !tr;
+        mesh.renderOrder = tr ? 1 : 0;
+        mesh.matrix.copy(matrix);
+        mesh.matrixWorldNeedsUpdate = true;
+    }
+    if (lines.visible) {
+        lines.material.color.set(s.edgeColor ?? COL.edge);
+        lines.material.opacity = s.edge;
+        lines.renderOrder = 2;
+        lines.matrix.copy(matrix);
+        lines.matrixWorldNeedsUpdate = true;
+    }
+}
+
+const ONION = 3;
+const parts = M.parts.map((p) => {
+    const P = { ...p, colour: new THREE.Color(...p.colour), d: {}, mo: null };
+    for (const [key, pc] of Object.entries(p.pieces)) {
+        const geo = makePiece(pc);
+        P.d[key] = drawable(geo);
+        if (key === "old" && p.motion) {
+            P.d.ghost = drawable(geo);
+            P.d.onion = Array.from({ length: ONION }, () => drawable(geo));
+        }
+    }
+    if (p.motion) {
+        const mo = p.motion, d = new THREE.Vector3(...mo.d);
+        // exaggerate only tiny moves, and not past 5 % of the model's size or 30 degrees
+        const tiny = d.length() < 0.01 * diag && mo.angle < 2;
+        const k = !tiny ? 1 : Math.max(1, Math.min(EXAG, d.length() > 0 ? 0.05 * diag / d.length() : EXAG,
+                                                       mo.angle > 0 ? 30 / mo.angle : EXAG));
+        P.mo = { c: new THREE.Vector3(...mo.c), d, axis: new THREE.Vector3(...mo.axis), angle: THREE.MathUtils.degToRad(mo.angle), k };
+    }
+    return P;
+});
+const IDENTITY = new THREE.Matrix4();
+// The pose of a moving part at fraction s of its move: turn about its centre of mass, shift the centre.
+function pose(P, s) {
+    if (!P.mo || s === 0) return IDENTITY;
+    const { c, d, axis, angle } = P.mo;
+    const m = new THREE.Matrix4().makeTranslation(c.x + s * d.x, c.y + s * d.y, c.z + s * d.z);
+    m.multiply(new THREE.Matrix4().makeRotationAxis(axis, s * angle));
+    return m.multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+}
+const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const mix = (a, b, w) => new THREE.Color(a).lerp(new THREE.Color(b), w);
+
+// ------------------------------------------------------------------ the look: one function per mode
+// view: {move, fade, exag, live, onion}: move/fade in 0..1 (B -> A), exag whether to scale tiny moves,
+// live = animated (false = the static look), onion = draw the trail.
+function apply(v) {
+    for (const P of parts) {
+        for (const [k, d] of Object.entries(P.d)) {
+            if (k === "onion") d.forEach((o) => style(o, NONE, IDENTITY)); else style(d, NONE, IDENTITY);
+        }
+        const s = v.move * (v.exag && P.mo ? P.mo.k : 1);
+        const at = pose(P, s), atA = pose(P, 1);
+        LOOKS[S.mode](!S.changes && P.cls === "changed" ? { ...P, cls: "identical" } : P, v, at, atA);
+        if (v.onion && P.mo && P.d.onion && v.move > 0) {
+            P.d.onion.forEach((o, i) => {
+                const w = (i + 1) / (ONION + 1);         // copies at 1/4, 1/2, 3/4 of the way covered so far
+                style(o, { color: S.mode === "diff" ? COL.moved : P.colour, face: 0.12, edge: 0.18,
+                           edgeColor: S.mode === "diff" ? COL.moved : COL.edge }, pose(P, s * w));
+            });
+        }
+    }
+}
+// colour of a piece that is going away / arriving in the blink mode: own colour, tinted while it changes
+const tinted = (P, to, f) => S.tint ? mix(P.colour, to, 0.75 * Math.sin(Math.PI * f)) : P.colour;
+const LOOKS = {
+    diff(P, v, at) {
+        const f = v.live ? v.fade : 1;                   // static: removed and added both fully shown
+        const fr = v.live ? 1 - v.fade : 1;
+        const d = P.d;
+        switch (P.cls) {
+            case "identical": style(d.old, { color: COL.common, face: 0.10, edge: 0.12 }, IDENTITY); break;
+            case "removed": style(d.old, { color: COL.removed, face: fr, edge: 0.8 * fr }, IDENTITY); break;
+            case "added": style(d.new, { color: COL.added, face: f, edge: 0.8 * f }, IDENTITY); break;
+            case "changed":
+                if (d.common) style(d.common, { color: COL.common, face: 0.18, edge: 0.25 }, IDENTITY);
+                if (d.removed) style(d.removed, { color: COL.removed, face: fr, edge: 0.8 * fr }, IDENTITY);
+                if (d.added) style(d.added, { color: COL.added, face: f, edge: 0.8 * f }, IDENTITY);
+                break;
+            case "moved":
+                style(d.ghost, movedGhost(), IDENTITY);
+                style(d.old, movedBody(), at);
+                break;
+            case "moved+changed":
+                style(d.ghost, movedGhost(), IDENTITY);
+                if (d.common) style(d.common, movedBody(), at);
+                if (d.removed) style(d.removed, { color: COL.removed, face: fr, edge: 0.8 * fr }, at);
+                if (d.added) style(d.added, { color: COL.added, face: f, edge: 0.8 * f }, at);
+                break;
+        }
+    },
+    blink(P, v, at) {
+        const f = v.fade, d = P.d, own = (face = 1) => ({ color: P.colour, face, edge: 0.7 * face });
+        switch (P.cls) {
+            case "identical": style(d.old, own(), IDENTITY); break;
+            case "moved": style(d.old, own(), at); break;
+            case "removed": style(d.old, { ...own(1 - f), color: tinted(P, COL.removed, f) }, IDENTITY); break;
+            case "added": style(d.new, { ...own(f), color: tinted(P, COL.added, f) }, IDENTITY); break;
+            case "changed": case "moved+changed":
+                // the whole shapes at the ends (no boolean seams), the pieces while it changes
+                if (f <= 0.001) style(d.old, own(), at);
+                else if (f >= 0.999) style(d.new, own(), at);
+                else {
+                    if (d.common) style(d.common, own(), at);
+                    if (d.removed) style(d.removed, { ...own(1 - f), color: tinted(P, COL.removed, f) }, at);
+                    if (d.added) style(d.added, { ...own(f), color: tinted(P, COL.added, f) }, at);
+                }
+        }
+    },
+    overlay(P, v, at, atA) {
+        // A solid at 50 % in its own colours, fixed; B's edges in blue, travelling with B's moved parts
+        const d = P.d, a = d.new ?? (P.cls !== "removed" ? d.old : null);
+        if (a) style(a, { color: P.colour, face: 0.5, edge: 0.25 }, P.cls === "added" ? IDENTITY : atA);
+        if (P.cls !== "added") {
+            const dB = d.old, sB = { color: COL.edgeB, face: 0, edge: 1, edgeColor: COL.edgeB };
+            if (P.cls === "identical") sB.edge = 0.0;        // coincides with A: its edges add nothing
+            style(dB, sB, at);
+        }
+    },
+};
+
+// ------------------------------------------------------------------ timeline
+// ping-pong: pause at B, move to A, pause at A, move back
+function loopPhase(t) {
+    const T = 2 * (LOOP.pause + LOOP.move), x = t % T;
+    if (x < LOOP.pause) return 0;
+    if (x < LOOP.pause + LOOP.move) return (x - LOOP.pause) / LOOP.move;
+    if (x < 2 * LOOP.pause + LOOP.move) return 1;
+    return 1 - (x - 2 * LOOP.pause - LOOP.move) / LOOP.move;
+}
+function viewOf(live) {
+    if (!live) {
+        // the static look of each mode (what an agent's screenshot shows): diff and blink at A, overlay at B's place
+        const t = S.mode === "blink" ? S.blinkT : S.mode === "overlay" ? 0 : 1;
+        return { move: t, fade: t, exag: false, live: false, onion: false };
+    }
+    const p = S.phase;
+    let move = smooth(p), fade = smooth(p);
+    if (S.variant === "staged") { move = smooth(p / 0.5); fade = smooth((p - 0.5) / 0.5); }
+    return { move, fade, exag: S.exag, live: true, onion: S.variant === "onion" };
+}
+
+// ------------------------------------------------------------------ labels: one small label per moved part
+const labelDivs = [document.getElementById("labels0"), document.getElementById("labels1")];
+function drawLabels(i, v, x0, w) {
+    const box = labelDivs[i];
+    box.style.left = x0 + "px"; box.style.width = w + "px"; box.style.height = innerHeight + "px";
+    box.innerHTML = "";
+    if (!S.labels) return;
+    const placed = [];
+    for (const P of parts) {
+        if (!P.mo) continue;
+        const s = v.move * (v.exag ? P.mo.k : 1);
+        const p = P.mo.c.clone().addScaledVector(P.mo.d, s).project(camera);
+        if (p.z > 1) continue;
+        const x = (p.x + 1) / 2 * w, y = (1 - p.y) / 2 * innerHeight;
+        let text = P.label + (v.exag && P.mo.k > 1 ? `  (shown ×${Math.round(P.mo.k)})` : "");
+        // the same delta close by on screen: one label, counted
+        const near = placed.find((q) => q.text === text && Math.hypot(q.x - x, q.y - y) < 80);
+        if (near) { near.n += 1; near.names.push(P.name); continue; }
+        placed.push({ x, y, text, n: 1, names: [P.name] });
+    }
+    for (const q of placed) {
+        const el = document.createElement("div");
+        el.className = "lbl";
+        el.textContent = q.text + (q.n > 1 ? `  ×${q.n}` : "");
+        el.title = q.names.join(", ");
+        el.style.left = q.x + "px"; el.style.top = q.y + "px";
+        box.append(el);
+    }
+}
+
+// ------------------------------------------------------------------ render
+function render() {
+    const W = innerWidth, H = innerHeight;
+    renderer.setSize(W, H, false);
+    renderer.domElement.style.width = W + "px"; renderer.domElement.style.height = H + "px";
+    const halves = S.split ? [[0, W / 2, true], [W / 2, W / 2, false]] : [[0, W, S.anim]];
+    renderer.setScissorTest(true);
+    halves.forEach(([x0, w, live], i) => {
+        camera.aspect = w / H; camera.updateProjectionMatrix();
+        const v = viewOf(live);
+        apply(v);
+        renderer.setViewport(x0, 0, w, H); renderer.setScissor(x0, 0, w, H);
+        renderer.render(scene, camera);
+        drawLabels(i, v, x0, w);
+        const h = document.getElementById("half" + i);
+        h.style.display = S.split ? "block" : "none";
+        h.style.left = (x0 + w / 2 - 60) + "px";
+        h.textContent = live ? `animated, t = ${S.phase.toFixed(2)}` : "static (screenshot look)";
+    });
+    labelDivs[1].style.display = S.split ? "block" : "none";
+    document.getElementById("divider").style.display = S.split ? "block" : "none";
+    document.getElementById("divider").style.left = W / 2 + "px";
+}
+
+let last = performance.now();
+function tick(now) {
+    const dt = (now - last) / 1000; last = now;
+    if (S.anim && S.playing) { S.clock += dt; S.phase = loopPhase(S.clock); }
+    controls.update();
+    render();
+    hud();
+    requestAnimationFrame(tick);
+}
+
+// ------------------------------------------------------------------ HUD and keys
+const $ = (id) => document.getElementById(id);
+$("pair").textContent = `B (old, t = 0): ${M.old}  →  A (new, t = 1): ${M.new}`;
+function drawLegend() { $("legend").innerHTML = [["moved", COL.moved], ["removed (only in B)", COL.removed], ["added (only in A)", COL.added],
+    ["common / identical", COL.common], ["B edges (overlay)", COL.edgeB]]
+    .map(([n, c]) => `<span style="background:#${c.toString(16).padStart(6, "0")}"></span>${n}`).join(" "); }
+applyMoveColour();
+$("moved").innerHTML = "<b>moved</b> (click to frame)" + parts.filter((P) => P.mo).map((P, i) =>
+    `<div data-i="${parts.indexOf(P)}">${P.name}: ${P.label}${P.cls === "moved+changed" ? " + shape" : ""}</div>`).join("");
+$("moved").onclick = (e) => { const i = e.target.dataset.i; if (i != null) frameParts([parts[i]]); };
+function hud() {
+    document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === S.mode));
+    $("anim").classList.toggle("on", S.anim);
+    $("play").textContent = S.playing ? "pause" : "play"; $("play").disabled = !S.anim;
+    $("exag").classList.toggle("on", S.exag);
+    $("split").classList.toggle("on", S.split);
+    $("labels").classList.toggle("on", S.labels);
+    $("changes").classList.toggle("on", S.changes);
+    $("mlook").textContent = `move: ${S.mlook}`; $("mcol").textContent = `colour: ${S.mcol}`;
+    $("slider").disabled = !S.anim;
+    if (document.activeElement !== $("slider")) $("slider").value = Math.round(S.phase * 1000);
+    const c = M.counts;
+    $("state").textContent =
+        `mode ${S.mode}  animation ${S.anim ? (S.playing ? "playing" : "paused") : "off (static)"}\n` +
+        `t ${S.phase.toFixed(3)}  variant ${S.variant}  ×10 ${S.exag ? "on" : "off"}\n` +
+        Object.entries(c).map(([k, n]) => `${n} ${k}`).join(", ") + "\n" +
+        `${M.tris} triangles; python: classify ${M.timings.classify} s, booleans ${M.timings.booleans} s, mesh ${M.timings.mesh} s` +
+        (S.hover ? `\nhover: ${S.hover}` : "");
+    $("vname").textContent = `${S.variant} (${VARIANTS.find(([k]) => k === S.variant)[1]})`;
+}
+function frameParts(ps) {
+    const b = new THREE.Box3();
+    for (const P of ps) for (const k of ["old", "new"]) if (P.d[k]) {
+        P.d[k].mesh.geometry.computeBoundingBox();
+        b.union(P.d[k].mesh.geometry.boundingBox.clone().applyMatrix4(k === "old" ? IDENTITY : pose(P, 1)));
+    }
+    const size = b.getSize(new THREE.Vector3()).length();
+    b.expandByScalar(Math.max(size * 0.6, diag * 0.04));
+    frame(b);
+}
+const frameAll = () => frame(new THREE.Box3(lo, hi));
+const frameMoved = () => { const m = parts.filter((P) => P.mo); m.length ? frameParts(m) : frameAll(); };
+function setMode(m) {
+    if (S.mode === "blink" && m === "blink" && !S.anim) S.blinkT = 1 - S.blinkT;     // q again: flip B/A
+    S.mode = m;
+}
+function setVariant(dir) {
+    const i = VARIANTS.findIndex(([k]) => k === S.variant);
+    S.variant = VARIANTS[(i + dir + VARIANTS.length) % VARIANTS.length][0];
+    params.set("variant", S.variant);
+    history.replaceState(null, "", "?" + params);
+}
+document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+$("anim").onclick = () => { S.anim = !S.anim; };
+$("play").onclick = () => { S.playing = !S.playing; };
+$("exag").onclick = () => { S.exag = !S.exag; };
+$("split").onclick = () => { S.split = !S.split; };
+$("labels").onclick = () => { S.labels = !S.labels; };
+$("frame").onclick = frameMoved;
+$("changes").onclick = () => { S.changes = !S.changes; };
+const cycleLook = () => { S.mlook = MLOOKS[(MLOOKS.indexOf(S.mlook) + 1) % MLOOKS.length]; };
+const cycleCol = () => { const k = Object.keys(MOVE_COLS); S.mcol = k[(k.indexOf(S.mcol) + 1) % k.length]; applyMoveColour(); };
+$("mlook").onclick = cycleLook;
+$("mcol").onclick = cycleCol;
+$("slider").oninput = (e) => { S.playing = false; S.phase = e.target.value / 1000; S.clock = clockOf(S.phase); };
+$("prev").onclick = () => setVariant(-1);
+$("next").onclick = () => setVariant(1);
+// the loop clock that shows phase p on the way from B to A (so play resumes from the slider's place)
+const clockOf = (p) => p <= 0 ? 0 : p >= 1 ? LOOP.pause + LOOP.move : LOOP.pause + p * LOOP.move;
+addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+    const k = e.key;
+    if (k === "q") setMode("blink");
+    else if (k === "o") setMode("overlay");
+    else if (k === "d") setMode("diff");
+    else if (k === "m") S.anim = !S.anim;
+    else if (k === " ") { S.playing = !S.playing; e.preventDefault(); }
+    else if (k === "x") S.exag = !S.exag;
+    else if (k === "s") S.split = !S.split;
+    else if (k === "l") S.labels = !S.labels;
+    else if (k === "f") frameMoved();
+    else if (k === "a") frameAll();
+    else if (k === "c") S.tint = !S.tint;
+    else if (k === "g") S.changes = !S.changes;
+    else if (k === "k") cycleLook();
+    else if (k === "n") cycleCol();
+    else if (k === "ArrowLeft") setVariant(-1);
+    else if (k === "ArrowRight") setVariant(1);
+});
+// hover: the part under the pointer
+const ray = new THREE.Raycaster();
+renderer.domElement.addEventListener("pointermove", (e) => {
+    const W = S.split ? innerWidth / 2 : innerWidth, x0 = S.split && e.clientX > W ? W : 0;
+    const nd = new THREE.Vector2(((e.clientX - x0) / W) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    camera.aspect = W / innerHeight; camera.updateProjectionMatrix();
+    ray.setFromCamera(nd, camera);
+    const meshes = [];
+    for (const P of parts) for (const [k, d] of Object.entries(P.d)) if (k !== "onion" && d.mesh.visible && d.mesh.material.opacity > 0.3) meshes.push([d.mesh, P, k]);
+    const hit = ray.intersectObjects(meshes.map((m) => m[0]), false)[0];
+    const m = hit && meshes.find((q) => q[0] === hit.object);
+    S.hover = m ? `${m[1].name} (${m[1].cls}${m[2] !== "old" && m[2] !== "new" ? ", " + m[2] : ""})` : "";
+    const h = $("hover");
+    h.style.display = m ? "block" : "none";
+    h.textContent = S.hover;
+    h.style.left = e.clientX + 12 + "px"; h.style.top = e.clientY + 12 + "px";
+});
+if (params.get("hud") === "0") { $("hud").style.display = "none"; $("switcher").style.display = "none"; }
+
+params.get("focus") === "moved" ? frameMoved() : frameAll();
+addEventListener("resize", () => params.get("focus") === "moved" ? frameMoved() : null);
+requestAnimationFrame(tick);
+window.READY = true;
+</script>
+</body>
+</html>

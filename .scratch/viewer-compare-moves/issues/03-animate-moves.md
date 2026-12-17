@@ -44,3 +44,5 @@ the ×10 rule where `parts` are built). Page: ocp_viewer `static/js/compare-bar.
   worktree (moves + the label note), copied into the ocp_viewer worktree's static files.
 
 2026-12-17: merged into ocp_viewer `moves` (`e84784a`) and three-cad-viewer `moves` (`6b713a2`); code-review fixes `57ea013`, `477f32d` (ocp_viewer) and `d848e35` (three-cad-viewer).
+
+2026-12-17: landed: ocp_viewer `felix` `8fa912c` (with a label for moves too small to print), three-cad-viewer `felix` `d848e35`; CAD venv installed, viewer 3940 restarted.

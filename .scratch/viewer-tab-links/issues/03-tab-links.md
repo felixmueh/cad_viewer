@@ -19,3 +19,5 @@ Spec: `../spec.md` (Tab links). Server routes: ocp_viewer `server/pages.py` (`re
 ## Comments
 
 2026-12-17: resolved on integration branch `tab-links`, ocp_viewer `0417497`. Link: `http://127.0.0.1:<port>/go?project=<project>&tab=<scene name>` (no `project` for the project None), `…/go?file=<absolute path>`, values URL-encoded (`urllib.parse.urlencode`); `tab` is the name the show gave. Not met: with two viewer pages open only the last registered one switches (the server keeps one browser socket, as for shows; in SESSION.md). Checked in Playwright Firefox 162 and Chromium, not yet in Felix's Firefox from a Herdr link.
+
+2026-12-17: Felix confirmed a /go link from Herdr works in his Firefox.

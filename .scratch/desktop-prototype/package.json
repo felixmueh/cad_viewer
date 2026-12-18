@@ -1,0 +1,9 @@
+{
+  "name": "ocp-viewer-desktop-prototype",
+  "private": true,
+  "version": "0.0.0",
+  "description": "PROTOTYPE, throwaway: the OCP viewer as a desktop app that viewer links open in",
+  "main": "main.js",
+  "desktopName": "ocp-viewer-prototype.desktop",
+  "devDependencies": { "electron": "^39.0.0" }
+}

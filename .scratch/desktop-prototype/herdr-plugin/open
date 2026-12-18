@@ -1,0 +1,4 @@
+#!/usr/bin/bash
+# herdr link handler action: hand the clicked viewer link to the desktop viewer prototype.
+set -euo pipefail
+exec "$(dirname "$(readlink -f "$0")")/../run" "$HERDR_PLUGIN_CLICKED_URL"

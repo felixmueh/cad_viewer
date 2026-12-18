@@ -1,0 +1,20 @@
+# PROTOTYPE: Ctrl-click on a viewer link (http://127.0.0.1:<port>/go?... or /viewer?...) opens it in the desktop
+# viewer instead of the browser.
+#   herdr plugin link <cad_viewer>/.scratch/desktop-prototype/herdr-plugin      (undo: herdr plugin unlink ...)
+id = "felix.ocp-viewer-links"
+name = "OCP viewer links"
+version = "0.0.1"
+min_herdr_version = "0.9.5"
+description = "Open OCP viewer links in the desktop viewer (prototype)"
+platforms = ["linux"]
+
+[[actions]]
+id = "open"
+title = "Open in the desktop viewer"
+command = ["./open"]
+
+[[link_handlers]]
+id = "viewer"
+title = "Open in the desktop viewer"
+pattern = '^http://(127\.0\.0\.1|localhost):[0-9]+/(go|viewer)([?#].*)?$'
+action = "open"

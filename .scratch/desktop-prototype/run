@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# PROTOTYPE: start the desktop viewer, or hand a viewer link to the running one (see main.js).
+# Detached, so a caller (herdr's link handler) returns at once; the log is build/app.log.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+mkdir -p "$here/build"
+# --ozone-platform=wayland: a native Wayland window, so niri sees the app's own app_id and pid.
+setsid "$here/node_modules/.bin/electron" --ozone-platform=wayland "$here" "$@" >>"$here/build/app.log" 2>&1 < /dev/null &

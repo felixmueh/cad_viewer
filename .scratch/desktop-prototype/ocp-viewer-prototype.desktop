@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OCP viewer (prototype)
+Comment=The OCP CAD viewer as an app
+Exec=RUN %u
+Icon=applications-engineering
+Categories=Graphics;Engineering;
+StartupWMClass=ocp-viewer-prototype

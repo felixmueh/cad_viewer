@@ -1,0 +1,106 @@
+---
+name: cad
+description: CAD modelling of parts and assemblies in build123d, OpenSCAD or Onshape (FeatureScript via MCP). Use when designing, changing or checking a model, exporting STEP/GLB for review, writing a hardware list, or briefing a sub-agent for CAD work.
+---
+
+# CAD
+
+The project's `AGENTS.md` overrides this skill. Project specifics (dimensions, folders, document IDs) live there.
+A part that will be printed: load the `3d-printing` skill when choosing its material, sizing its holes, fits or
+nut pockets, choosing its print orientation or exporting it. Resolve material and load direction early when they
+affect the geometry, tolerances or joints. Talking a design through with the user: the `cad-discuss` skill.
+If the user's own instructions name personal CAD notes (their viewers, printer, shops), read them too; they
+override this skill where they conflict.
+
+## Tools
+- **build123d** (Python on OpenCascade) for all new CAD. Every build123d project runs in the shared CAD venv
+  that `cad_viewer/install-cad-venv` builds (`cad_viewer/.venv`, build123d unpinned), with `cad_viewer/` next
+  to the projects: the CAD folder's `.venv` is a relative symlink to it, made with one line, e.g. in
+  `<project>/cad`: `ln -s ../../cad_viewer/.venv .venv`. Run scripts with `.venv/bin/python file.py`. In a worktree that
+  relative link dangles: run the shared venv's python there; ocpview falls back to it by itself.
+- Check signatures with `inspect` before using an API (it changed in 0.14). Don't guess arguments.
+- **OpenSCAD** only for older parts and for rendering PNGs: export an STL, write a tiny `.scad` that `import()`s it
+  (camera, colour, a `difference()` cube for sections), run `openscad -o x.png --camera ... --imgsize ...`
+  (`--render` only for closed meshes).
+- Wrap fragile OCCT operations: a `safe_fillet` that retries smaller radii and warns, a `safe_chamfer` that skips with
+  a warning. Never fail silently. When a fillet won't build, model the round as solids (corner block + torus) instead.
+
+## Code habits
+- Units in mm. The file header states the coordinate frame (axes, origin, which way is front and up), how to run it,
+  what it writes, the print orientation and the assembly order.
+- Parameters at the top of each file; shared dimensions in a common module (e.g. `*_common.py`) that every part
+  imports. Comment each parameter with its meaning, source and the date of any decision. Mark unmeasured values
+  `UNMEASURED` or `ASSUMED`; replace them as the user measures.
+- An `assert` for every clearance, wall and fit that matters, with a message naming the value. A known shortfall
+  the user hasn't decided is a printed `WARNING (open)`, never a fudged number; once they accept it, it becomes a
+  named, asserted exception with the date.
+- `check(shape, name, vol_range)` per part: valid, a single solid, volume (cm³) in range; prints faces, volume, bbox.
+- `export_part(shape, name)` writes STEP + STL + 3MF in print orientation.
+- Each part module offers `assembly_parts() -> [(label, shape, Color), ...]` in global coordinates.
+- **Assembly script**: collects every part (unique labels) and runs a **pairwise interference check** (bounding-box
+  prefilter, then `(a & b).volume > 1 mm³`), with an explicit `EXPECTED` set of by-design overlaps (screws in nuts,
+  press fits, simplified hardware), each commented. Expected result: none else. Then one STEP and one GLB.
+- After a change, run every script that imports the changed module, not only the one you edited.
+- Back up a file (to the scratchpad) before a big edit. One commit per change, holding only your files.
+
+## Viewing and review files
+- **One GLB per assembly** with named, coloured parts (`shape.label`, `shape.color`, a labelled `Compound`,
+  `export_gltf(..., binary=True)`), plus a **STEP** of the same compound for B-rep CAD such as Onshape (measurable).
+- **Pictures: `scripts/ocpview.py`**, a screenshot through the OCP CAD Viewer the user watches live (this repo's forks), about
+  1 s once the model is built. Use it for every picture: your own checks each iteration (Read the PNG before reporting)
+  and the pictures for the user (what they get: `cad-discuss`). One line, run in the folder of the build123d modules,
+  model coordinates in mm:
+  `scripts/ocpview.py lamp_vertical -o x.png --view right --cut x=0 --focus slider --dim 0,-75.5,-205:0,-75.5,-200`
+  - Input: `module[:function]` (default `assembly_parts`) or a file, also outside a project: STEP, STL, 3MF or GLB
+    (each 3MF/GLB object is a part, named as in the slicer; Draco-compressed GLBs, such as Blender assets, fail
+    with "holds no triangles"). `--list` prints the part names; `--help` the rest (`--only`, `--label`, `--holes`).
+  - The user's live view: one viewer (port 3940), a row of projects over the tabs of the project on screen. `--live`
+    shows your scene in your project's tab "main" (in a worktree, a tab named after the worktree), also before they
+    open the page; add `--tab NAME` for a tab of its own, one per thing to show side by side (options A and B).
+    `--open FILE` opens a STEP/STL/GLB/3MF in a tab that reloads whenever the file changes: use it for the exported
+    assembly. While the user looks at another project, your scene does not take the screen: its tab and project get a
+    dot. Every `--live` and `--open` call (and `shot(live=True)`) prints `tab link: …`, which gets them to that tab,
+    open or closed: whenever you tell them what you showed, give them that tab's link. Keep the viewer running: its tabs
+    survive a restart, but `--stop-live` stops the view the user may be looking at.
+  - Versions: `--live --new-version[="NAME"]` (`shot(..., new_version=)`) keeps the tab's scene so far as an
+    earlier version and puts yours on top. Use it for a new iteration the user may want to compare with the last (a
+    thicker wall, option B of a part in the same tab), named by what changed; leave the name out only when nothing
+    short says it, and the page names the version by its time. Plain `--live` replaces the newest version: use it
+    for re-shows while you work, so versions don't pile up. Tell the user they step between them with `[` and `]`.
+  - See-through parts: `--transparent=PAT` (`shot(..., transparent=)`), not an alpha in the colour, which the user
+    cannot undo; these start as their right-click > "Make transparent" leaves them, so they can switch them back.
+  - Anything the line can't say (shapes from your own script, any `ocp_viewer.show` option): `shot()` in
+    `scripts/ocpview.py`; read its docstring.
+- **A pasted viewer line** (the user's right-click > Copy for agent: `[project] /Group/slider face#246 Cylinder centre=…
+  | click=… | view: --view … --cut …`) names a part, face, edge or vertex: get the build123d object with
+  `find(parts, line)` from `scripts/ocpview.py` (by index while the model is unchanged, else by the signature). Its
+  `view:` part is ocpview options for the same picture.
+
+## Hardware lists
+- In build123d, look in [bd_warehouse](https://bd-warehouse.readthedocs.io/en/latest/) first for standard hardware.
+  Use the exact standard, series and size. Check the mating dimensions against the actual hardware or supplier drawing.
+  If a part is missing, use supplier CAD or a dimensioned reference and consider contributing a generic part upstream.
+  Apply local print compensation to holes and pockets.
+- A table per assembly: part, per unit, total, with norms (DIN/ISO) and the shape; cut lengths and tools needed;
+  drilling notes for every hole drilled by hand (drill size, which screw, countersink).
+- Order lists: the user's currency and shops, with links. Mark prices **(p)** read on the product page, **(s)** from a search
+  snippet, **(est.)** estimated. Watch pack sizes and shipping thresholds.
+- Ask what the user already has at home before listing it; measured hardware replaces nominal sizes in the code.
+
+## Sub-agents
+- Start a **fresh** agent (not a fork) for a CAD change, a review or a side task. Forks inherit discarded ideas and
+  misreadings.
+- Brief: the goal, the confirmed decisions (parts named by DIN number and shape), the files it owns, the files to
+  read (`AGENTS.md`, the CAD files) instead of retelling history, the checks to run, and what to report.
+- For creative exploration, give the constraints only; don't seed it with your own ideas.
+- Two agents never edit the same file at once. Parallel sessions on one project work in separate **git worktrees**
+  (follow the project's git guidance).
+
+## Onshape via MCP (if available)
+- Every call uses the user's Onshape API allocation: test in small steps. Auth problems: the user re-runs `/mcp`.
+- Workflow: `test_featurescript` for the library version, iterate with `test_feature` until it evaluates, then
+  `create_geometry` (or `put_featurescript` into their own Feature Studio).
+- FeatureScript gotchas (each failed with only "no features found"): quote map keys; no `color(...)`; define helpers
+  **above** the feature and don't name them after built-ins (`box`); give each parameter its **own** bound spec whose
+  middle value matches the defaults map (the UI takes the bound spec's default, `test_feature` the map).
+- No assemblies with mates through the MCP (Part Studio features only): add mate connectors for the user to use.

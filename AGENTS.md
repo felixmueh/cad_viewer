@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Felix's engineering preferences live in the home repo, `../AGENTS.md`. Instructions in this file override them when they conflict.
+Your person's own instructions (their user-level `CLAUDE.md`, a parent folder's `AGENTS.md`) apply too; this file overrides them when they conflict.
 
 ## Layout
 
@@ -10,7 +10,7 @@ Felix's CAD viewer: the OCP CAD Viewer with his patches, and the shared build123
 - `ocp_viewer/`: the standalone viewer page and server that `show()` talks to (bernhard-42/ocp_viewer).
 
 The SpaceMouse driver is `../spacenav-ws` (a systemd user service); its `docs/` specify what the page must answer.
-The agent tooling that takes pictures through this viewer, `ocpview.py`, is part of the home repo's `cad` skill.
+The agent skills for CAD work are in `skills/` (`cad`, `cad-discuss`, `3d-printing`); `skills/cad/scripts/ocpview.py` takes pictures through this viewer. They are public: write them for any user, never with private details; Felix's own facts for them live in his home repo.
 
 ## Branches
 

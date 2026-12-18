@@ -1,0 +1,3 @@
+interface:
+  display_name: "CAD"
+  short_description: "Model parts and assemblies in build123d"

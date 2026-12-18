@@ -1,0 +1,3 @@
+interface:
+  display_name: "3D printing"
+  short_description: "Design and test parts for FDM printing"

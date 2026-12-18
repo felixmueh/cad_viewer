@@ -63,9 +63,24 @@ Each CAD project's `.venv` is a symlink to this one, e.g.
 .venv/bin/python -m ocp_viewer --port 3939 --title my_project   # then open http://127.0.0.1:3939/viewer
 ```
 
-and `from ocp_viewer import show` in a build123d script. The agent tooling that
-takes screenshots through this viewer (`ocpview.py`) is part of a separate set of
-Claude Code skills, not this repository.
+and `from ocp_viewer import show` in a build123d script.
+
+## Agent skills
+
+`skills/` holds three agent skills for CAD work with this viewer: `cad` (build123d
+modelling, checks, review files, and `scripts/ocpview.py`, which takes screenshots
+and shows scenes in a live viewer tab), `cad-discuss` (settling design decisions
+with pictures) and `3d-printing` (FDM printability, fits and test prints). They
+expect this folder next to your CAD projects. Link them into your agent's skills
+folder, e.g. for Claude Code, from this folder:
+
+```sh
+mkdir -p ~/.claude/skills
+for s in skills/*/; do ln -sfn "$PWD/$s" ~/.claude/skills/; done
+```
+
+The skills are generic; put your own facts (printer, slicer, shops, how you review
+models) in your own `CLAUDE.md` or a notes file it names, which the skills read.
 
 ## Changing the viewer
 

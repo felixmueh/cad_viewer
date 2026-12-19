@@ -11,11 +11,14 @@ themselves." IK is explicitly not yet (ticket 06).
 
 - **Lock:** a lock toggle in the Joints panel header (and a key). Locked (default): the model behaves as today,
   clicks pick and select. Unlocked: gizmos show and dragging moves joints; orbiting still works off the model.
-- **Gizmos** on every joint with a slider, drawn at the joint's current (posed) axis: a revolute joint as a ring
-  around its axis through its origin, with the limits as an arc sector and a tick at the current value; a
-  prismatic joint as an arrow along its axis with the travel marked. Sized to the model, constant thickness on
-  screen, hover highlights, a tooltip with name and value. Followers get no gizmo.
-- **Drag a gizmo:** turns or slides its joint, clamped to the limits; the panel's slider follows; collisions update
+- **Handles** (revised 2026-12-19, see the last comment; first done as gizmos on every joint): unlocked, no
+  handle shows at first. A click on a jointed part selects its joint (its parts lightly lit, its panel row marked)
+  and shows only that joint's handle, small and in the section planes' Mayo look (amber, constant size on
+  screen): a prismatic joint the section arrow along its travel, a revolute joint a short arc around its axis
+  with arrowheads and a disc on the axis. Another jointed part switches; empty space or a fixed part deselects; a
+  click on a joint's name in the panel selects it. Hover or drag shows the value and, faintly, the limits.
+  Followers get no handle; their part selects the leader.
+- **Drag the handle:** turns or slides its joint, clamped to the limits; the panel's slider follows; collisions update
   as for the slider.
 - **Drag a part:** with the lock open, grabbing any part on a joint drives that part's own joint (the deepest
   joint its path belongs to): for revolute, the angle the grab point sweeps around the axis, projected onto the
@@ -103,3 +106,72 @@ follower, renderer moves follow, camera still); part drag on the prismatic shade
 on the beam turns pitch; a follower's part drives its leader; Escape; locking gives back orbit and click picking;
 unlocked a click does not pick. Full ocp_viewer suite: 364 passed, 2 skipped (one run had 363 + the panel-rows test,
 which needed the new `shade` row, fixed and rerun). Bundle rebuilt and copied into the worktree's `static/`.
+
+**2026-12-19: small Mayo-style handles, one for the selected joint** (Felix: "I don't like the gizmos. They're
+very large, don't look well, and they should only be visible for the part you click on, not all. Steal the gizmos
+that I had another agent implement for mayo"). three-cad-viewer `joints` 61d7aac, ocp_viewer `joints`
+05b96d2.
+
+What changed and why:
+- **Select to show.** Unlocked, a click (press and release within the 5 px drag threshold) on a jointed part
+  selects its joint; only that joint has a handle. Another jointed part switches, a click on a fixed part or the
+  background deselects (a drag there still orbits, and keeps the selection). A press on a jointed part that moves
+  past the threshold drags its joint as before and selects it too. A follower's part selects the joint named by
+  the new `JointGizmo.leader` (the page sets it), while a drag on it still drives the follower (the page turns that
+  into the leader's value, as before). The selected joint's parts take the viewer's hover tint (the lighter of the
+  existing highlight looks; picking's own hover is off while unlocked, so the flag is free).
+- **The look is the section planes'.** The handle is drawn in an SVG overlay over the canvas, not as 3D lines.
+  The section handle's look and helpers moved to `src/ui/viewport-handle.ts` (colours, halo, `ArrowGlyph`,
+  `freezeCamera`, drag threshold), so both handles share them; `section-plane-handle.ts` uses them unchanged in
+  look. The joint handle is `src/ui/joint-handle.ts`:
+  - Prismatic: the section arrow (94 px, base disc filled as a selected section's) standing on the clicked point
+    of the part, along +axis (toward higher values); seen end-on it points up, matching the drag's screen fallback
+    (drag up for more). Its anchor is kept in the frame of the joint's first part, so it rides along as the part
+    slides or a parent joint turns it. Chosen over the parts' centre projected on the axis: it stays under the
+    cursor where Felix grabbed.
+  - Revolute: an arc of ±55° of a circle around the axis, 62 px radius on screen (a constant pixel radius: the
+    world radius is recomputed every frame from the camera), centred on the axis point level with the clicked
+    point and turned toward it, so the arc turns with the part. Arrowheads at both ends (the section tip), a 4 px
+    disc on the axis with a short stub along it, and a faint dashed radius from the disc to the arc's middle, which
+    ties the two together as the section arrow's shaft does (without it the disc read as a separate mark). When
+    that stretch of circle is seen foreshortened to a stub (it points at or away from the camera; the chord under
+    45 % of face-on), the arc moves round to the side facing the camera, the longest on screen.
+  - Hovered or dragged: the hot amber, a small label `pitch 21.6°` / `shade 6 mm` beside the tip or beyond the
+    arc's middle, and the limits at ~55 % opacity: the travel line along the axis with ticks at the ends, or the arc
+    between the limits on the same circle with ticks (none for a full turn).
+  - Selected via the panel or `selectJointGizmo` (no click point): the handle stands at the middle of the parts.
+- **Drag**: the math is as before (revolute: angle swept on the plane through the grab normal to the axis,
+  unwrapped, screen fallback edge-on or near the axis; prismatic: the point of the axis through the grab nearest the
+  cursor ray, screen fallback along the view). New: the camera is frozen at the press (as the section handle does),
+  and the drag starts from the press point once past the threshold, so nothing jumps by 5 px. A press on the arc
+  grabs the arc's sampled point nearest the cursor; on the arrow, the axis through the anchor.
+- **API changes** (three-cad-viewer): `JointGizmo.leader?`; `JointGizmoCallbacks.onSelect?(name | null)` (a click,
+  `selectJointGizmo`, or the selected joint gone from a later `setJointGizmos`); `Viewer.selectJointGizmo(name |
+  null)`, `getSelectedJointGizmo()`; `jointGizmoHandles()` entries now `{name, selected, handle, anchor}` with
+  `handle` (a point on the handle to press) only for the selected, shown joint. `HighlightController.setHoverPaths`
+  (several tree paths). The host interface lost `scene`/`modelRadius`, gained `frameOf`/`highlightParts`. The
+  ring/arrow `LineSegments2` drawing, `gizmoShape`, `gizmoLines`, `pickGizmo` and the floating tooltip are gone.
+- **Bug found on screen:** the picking controller's `pointerleave` cleared the hover flag even while suspended; the
+  overlay appearing under the pointer counts as leaving the canvas, so the first click's tint vanished. Now gated on
+  `suspended` (picking-controller.ts).
+- **Page** (`joints-panel.js`, `joints-panel.css`): followers send `leader`; `onSelect` marks the selected row (an
+  amber bar at its left, the name bold); while unlocked a click on a joint's name selects it in the view (again:
+  none; a follower's name: its leader); locking or a new model drops the selection. `state().selectedJoint`. The
+  lock's tooltip says what unlocking does now.
+- Explode/animation/moves/Studio hide the handle and the tint and turn dragging off, as before.
+
+Screenshots (`../`): `joint-handle-revolute.png` (pitch selected, beam and hub lit, label on hover),
+`joint-handle-prismatic.png` (the shade's arrow), `joint-handle-drag.png` (pitch dragged to 21.6°, limits shown),
+`joint-handle-yaw.png` (yaw, the arc seen as an ellipse around the vertical axis), `joint-handle-vs-section.png`
+(2× crops: the pitch arc beside a section plane's arrow on the same view), `joint-handle-section-reference.png`.
+
+Tests: vitest `tests/unit/joint-gizmos.test.js` (9: shape placement, the drag math), `tests/integration/
+joint-gizmos.test.js` (15: no handle until a click selects, lit parts, revolute arc vs prismatic arrow shown;
+background click deselects, a drag there keeps it; part drag past the threshold selects and drags with the camera
+still; revolute handle drag; prismatic arrow drag both ways; Escape; fixed part/background; follower selects its
+leader; deepest joint; host selection kept across values and dropped with its joint; a handle-less joint lit
+without a handle; null locks; explode; clear). Full suite 74 files, 1948 passed, 1 skipped; eslint clean.
+Playwright `tests/test_joints_panel.py` "The lock" (11): the earlier ones adapted (select before grabbing a handle;
+a part drag selects) plus click-to-show-only-its-handle (switch, follower → leader, empty space deselects), a click
+on a joint's name selects it, and the prismatic arrow drag clamping at 8 and −4. Full ocp_viewer suite: 367
+passed, 2 skipped. Bundle rebuilt and copied into the worktree's `static/`.

@@ -99,6 +99,10 @@
 - `templates/viewer.html` can't use JS template literals: `$` is string.Template's and test_pages asserts none
   survive; logic with string building belongs in a static module.
 - ocp_viewer `tests/test_joints_panel.py`: with the machine under heavy load (load average ~90, other agents' suites) the `gimbal` fixture's 10 s `wait_for(state().tab !== null)` times out (5 errors in one run, all passing at normal load); the first page of a fresh Chromium compiles SwiftShader shaders slowly.
-- three-cad-viewer joint gizmos (joints-05): the hover tooltip stays where the pointer last was, with its value, while a SpaceMouse moves the camera under it; it updates on the next pointer move.
-- three-cad-viewer joint gizmos are drawn over the model, so a gizmo behind a part still wins a press there over that part (gizmos are picked first); a press meant for the part in front drives the gizmo's joint instead.
+- three-cad-viewer joint handle (joints-05, SVG overlay since 61d7aac): it is drawn over the model, so the handle of a joint whose axis lies behind a part still takes a press on that part; the same holds for section handles.
 - ocp_viewer Joints panel: the lock (joints-05) is not kept across a reload, unlike the poses (sessionStorage); a reload starts locked.
+- ocpview run from `skills/cad/examples` (shared CAD venv) was served by a running background service in another project's venv (an older ocp_viewer without `Joint`) instead of restarting it; `ocpview.py --stop` fixed it. The venv check on requests (`_venv`, ~line 1275) did not trigger here (2026-12-19).
+- three-cad-viewer joint handles: the selected joint's parts are lit with the HOVER flag; a tree-row hover (`setTreeHover`) or anything else that moves the hover overwrites it, and it comes back only with the next selection or unblock. A separate highlight flag (or a restore after tree hover) would be cleaner.
+- three-cad-viewer joint handles: the hover tint replaces the part's colour with light blue, so a blue part (the demo's pitch arm) lit as selected changes little in hue; an outline or a tint that keeps the colour would read better.
+- three-cad-viewer: the section and joint overlays both sit at z-index 50 in the canvas's parent; a section plane's handle (Clip tab) and a joint handle can show at once, and whichever was appended last wins a press where they overlap.
+- three-cad-viewer joint handles: the label's unit for prismatic joints is hard-coded " mm" (as the old tooltip's), whatever the model's units.

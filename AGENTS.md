@@ -53,6 +53,11 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   renderer's group poses, collision check and joint handles (three-cad-viewer `Viewer.setGroupPoses`,
   `checkCollisions`, `setJointGizmos`; `src/scene/poses.ts`, `collisions.ts`, `joint-gizmos.ts`,
   `src/ui/joint-handle.ts`, shared look in `src/ui/viewport-handle.ts`). Demo: ocp_viewer `examples/joints_demo.py`.
+  Choices and the current pose (ocp_viewer and `ocpview.py`; branches `live-pose` until merged): `show(choices=)`
+  with `Choice(name, options, at)`, an option picked in the panel that changes no geometry and that the model's own
+  script rebuilds for; and the pose the user left a tab in, sent by the page when they let go and kept per tab by
+  the server (`Tab.current_pose`, not across a restart), read with `ocp_viewer.current_pose` or
+  `python -m ocp_viewer poses --current`. The demo's `--watch` rebuilds on it.
 
 The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
 in each fork.

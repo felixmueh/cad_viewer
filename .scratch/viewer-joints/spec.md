@@ -13,7 +13,9 @@ and keep a pose while swapping versions. Decided with Felix on 2026-12-19 (a cha
 **In v1:** revolute and prismatic joints in a tree, with limits; couplings (a joint that follows another by a
 ratio); named configurations from the agent; configurations Felix saves; sliders; collision highlight; playback
 between configurations; the pose kept per tab across version steps (and copied between tabs by Ctrl+click); parts whose shape depends on the
-pose (cables, springs) marked as such.
+pose (cables, springs) marked as such. Added 2026-12-19: choices (options that are not a position, picked in the
+panel, rebuilt for by the model's own script) and the pose Felix left a tab in, which the server keeps for scripts
+to read.
 
 **Not in v1 (TODO, keep the format open to them):** closed loops and a solver (OndselSolver or MuJoCo were the
 candidates), IK (drag a part, the joints follow), physics (a separate workflow; a simulation may later feed the
@@ -66,8 +68,16 @@ show(parts, joints=joints, poses=poses, pose="task", pose_dependent=["cable*"])
 - **`pose_dependent=`**: globs of parts that are correct only as built (cables, springs, belts). They are drawn
   normally at the as-built pose and ghosted (the context menu's ghost look) at any other pose, and they are never
   part of the collision check.
+- **`Choice(name, options, at, note=None)`**, in `show(choices=[...])` (added 2026-12-19, for the letos base
+  layout: drum inside or outside, a motor's side, the spring arrangement, picked in the viewer instead of on a
+  command line): an option that is not a position. `options` are two or more texts, `at` the one the model is built
+  for. The page changes no geometry for a choice: it shows the row, tells the server what Felix picked (below), and
+  the model's own script builds again. A model may have choices and no joints (`pose_dependent=` then names the
+  parts to ghost while a choice waits; `poses=` and `pose=` still need joints).
 - Python validates and raises `ValueError` naming the problem: a glob that matches no part, a part in two joints,
-  an unknown parent or leader, a cycle, a zero axis, `at` or a pose value outside the limits, a duplicate name.
+  an unknown parent or leader, a cycle, a zero axis, `at` or a pose value outside the limits, a duplicate name; for
+  a choice, a name twice or one that is also a joint's, fewer than two options, an option twice, `at` not among
+  them.
 
 ## What travels to the page
 
@@ -79,10 +89,12 @@ The model's root gets `mechanism` next to `annotations`, with every glob resolve
              "parts": ["/Group/yoke", "/Group/pitch drum +1"], "follows": null, "note": null}],
  "poses": [{"name": "task", "values": {"pitch": 80, "yaw": 40}, "note": null}],
  "pose_dependent": ["/Group/cable pitch +"],
- "pose": "task"}
+ "pose": "task",
+ "choices": [{"name": "drum", "options": ["outside", "inside"], "at": "outside", "note": null}]}
 ```
 
-`pose` is a name, a values object, or null.
+`pose` is a name, a values object, or null. `choices` is always there, empty without any; with choices and no
+joints, `joints` and `poses` are empty.
 
 **Placement (the one rule every consumer follows).** A joint's motion `M_j(v)` is a rotation by `v − at` degrees
 about `axis` through `origin` (revolute) or a shift by `v − at` mm along the unit `axis` (prismatic), in as-built
@@ -109,6 +121,13 @@ bookkeeping is needed.
 
 A **Joints panel** that appears when the model on screen has a `mechanism`, closed otherwise:
 
+- **Choices** (added 2026-12-19): one row per choice above the joints: its name, its options (buttons side by
+  side for two or three, a select for more) and the note on hover. The model on screen is built for `at`; when
+  Felix picks another option the row says "waiting for a rebuild" and what the model is built for, the
+  pose-dependent parts are ghosted as off the as-built pose, and the pick goes to the server with the pose
+  (below). When a model arrives, every choice is at that model's `at`: the tab does not keep a pick across models
+  as it keeps joint values, since a choice defines the model. "As built" puts every choice back to its `at`. With
+  choices and no joints the panel is titled "Choices" and has only these rows.
 - One row per joint without `follows`: name, a slider over its limits, a number field, the unit, the limit notes
   at the slider's ends; a child joint indented under its parent. Followers are listed read-only with their value.
 - **Configurations list:** "as built", then the agent's poses, then Felix's saved ones (marked), each a click to
@@ -133,12 +152,33 @@ A **Joints panel** that appears when the model on screen has a `mechanism`, clos
   page never drew has no pose here; a tab never left has no kept camera). This is how two tabs are lined up to
   flip between them (baseline against reach).
 - **Copy for agent** (the existing right-click line) gains the current pose when it is not as built:
-  `| pose: pitch=80 yaw=40` (and the configuration's name when it is one).
+  `| pose: pitch=80 yaw=40` (and the configuration's name when it is one), and every choice when one is not at its
+  `at`: `| choices: drum=inside capstan_side=inboard`.
+- **The pose reaches the server** (added 2026-12-19, so a script can rebuild what follows from the positions, a
+  belt or a rope, when Felix lets go, not only when he saves a configuration): whenever Felix changes the tab's
+  pose and lets go (a handle or a part released, a slider released, a number committed, a configuration's glide
+  finished, "as built", Play stopped, a pose copied by Ctrl+click, a choice picked), the page sends the leaders'
+  values as it holds them (not rounded) and every choice's option: the tab action
+  `{"action": "pose", "id": tab, "values": {joint: number}, "choices": {name: option}}`. Not while dragging, not
+  on Play's loop, and never for a model that arrives or a tab switched to: a watcher that rebuilds on it must not
+  be set off by its own rebuild. Nothing is sent either when the pose is what the tab last sent or arrived with
+  (a click that moved nothing). The server keeps the latest per tab with the time it arrived
+  (`Tab.current_pose`), in memory only: a restart or closing the tab forgets it. So it is the pose Felix last left
+  the tab in by his own hand; a show that poses the tab itself (`pose=`) does not change it.
 - Screenshots (`ocpview`) are taken at the pose the show asked for.
 
 **Saved configurations** belong to the tab (project and scene): the server keeps them, persists them with the
 tab, and a new show into the tab keeps them. Agents read them back (`python -m ocp_viewer poses`, and through
-ocpview) so "look at the pose I saved as 'too close'" works, and can use one in `pose=`.
+ocpview) so "look at the pose I saved as 'too close'" works, and can use one in `pose=`. A saved configuration
+holds the choices too (added 2026-12-19; `"choices": {name: option}` in each `saved_poses` entry, empty for one
+saved before): a click on it picks them, leaving alone a choice it does not name or whose option the model no
+longer has, and it is the current one only while they match.
+
+**The current pose** (added 2026-12-19): `ocp_viewer.current_pose(project=None, scene=None, port=None)`, addressed
+as `saved_poses` is and with its errors, returns `{"values": {joint: number}, "choices": {name: option}, "time":
+epoch seconds}`, or None while the page has sent none for the tab; `python -m ocp_viewer poses --current` prints
+it as JSON. It travels in the answer to the `poses` command, as `current` beside `poses`. `values` go to
+`show(pose=...)` or into the next build's `at` as they are.
 
 ## Agents' side (cad skill, ocpview)
 
@@ -147,3 +187,6 @@ ocpview) so "look at the pose I saved as 'too close'" works, and can use one in 
   to print a tab's saved configurations.
 - The `cad` skill tells agents to declare joints for any assembly with moving parts instead of one function per
   pose, and to keep their range searches but report the limits through `limits` and `limit_notes`.
+- A module's `assembly_joints()` may carry `"choices"` (added 2026-12-19), also without `"joints"`; ocpview passes
+  them on, also when `--only`/`--hide` leave no joint, and `--list` prints them. A watcher script that rebuilds a
+  tab for what Felix did there polls `current_pose` and compares its `time`.

@@ -39,11 +39,27 @@ class TransparencyTest(unittest.TestCase):
                          {"see_through": ["rail", "carriage"]})
 
     def test_a_compound_s_label_takes_its_children_as_only_and_hide_do(self):
-        self.assertEqual(ocpview._transparency("axis", self.LABELS), {"see_through": ["axis/belt", "axis/pulley"]})
+        self.assertEqual(ocpview._transparency("axis", self.LABELS),
+                         {"see_through": ["axis\u2215belt", "axis\u2215pulley"]})
 
     def test_a_glob_that_matches_no_part_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "carirage"):
             ocpview._transparency("carirage", self.LABELS)
+
+
+class ShownNameTest(unittest.TestCase):
+    """The viewer splits tree paths at `/`, so a child's label `parent/child` is shown with a division slash."""
+
+    def test_a_child_s_slash_is_shown_as_a_division_slash(self):
+        self.assertEqual(ocpview._shown("bearing_L/0"), "bearing_L\u22150")
+        self.assertEqual(ocpview._shown("rail"), "rail")
+
+    def test_find_takes_a_viewer_path_with_the_shown_name_back_to_the_part(self):
+        from build123d import Box, Compound
+        bearing = Compound(children=[Box(1, 1, 1), Box(2, 2, 2)])
+        line = "[lamp] /Group/bearing_L\u22151 face#0 Plane centre=(0,0,1) normal=(0,0,1) area=4"
+        face = ocpview.find([("bearing_L", bearing, None)], line)
+        self.assertAlmostEqual(face.area, 4.0, places=3)
 
 
 if __name__ == "__main__":

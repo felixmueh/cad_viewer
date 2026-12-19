@@ -177,7 +177,7 @@ def find(parts, line):
     shape = parts
     if not isinstance(parts, Shape) or (isinstance(parts, Compound) and parts.children):
         items = {label: s for label, s, _ in _parts(parts)}
-        segs = path.strip("/").split("/")
+        segs = path.replace("\u2215", "/").strip("/").split("/")
         label = next((x for x in ("/".join(segs[i:]) for i in range(len(segs))) if x in items), None)
         if label is None:
             raise ValueError(f"no part labelled like {path}: {', '.join(items)}")
@@ -319,6 +319,16 @@ def _box(shapes):
     return lo, hi
 
 
+def _shown(label):
+    """The name the viewer shows a part by: its label with `/` as `∕` (division slash, U+2215).
+
+    A label is `parent/child` for a child of a Compound (`_parts`), and the viewer splits its tree paths at `/`:
+    a name holding one is a path that leads nowhere (the tree logs "Node not found" and misses the part's state).
+    `find` turns it back.
+    """
+    return label.replace("/", "\u2215")
+
+
 def _match(label, pats):
     return any(fnmatch.fnmatchcase(label, p) or fnmatch.fnmatchcase(label.split("/")[0], p) for p in pats)
 
@@ -335,7 +345,7 @@ def _transparency(transparent, labels):
     names = [label for label in labels if _match(label, pats)]
     if not names:
         raise ValueError(f"--transparent {','.join(pats)} matches no part")
-    return {"see_through": names}
+    return {"see_through": [_shown(name) for name in names]}
 
 
 def _points(annotations):
@@ -380,7 +390,7 @@ def _scene(items, view="iso-right", cut=None, focus=None, width=None, center=Non
         rel = [tuple(p - q for p, q in zip(k, c)) for k in corners]
         width = 1.15 * max(max(2 * abs(_dot(r, right)) for r in rel),
                           max(2 * abs(_dot(r, up)) for r in rel) * _aspect[0], 1e-3)
-    kw = dict(names=[n for n, _, _ in items],
+    kw = dict(names=[_shown(n) for n, _, _ in items],
               colors=[(col[:3] if isinstance(col, tuple) else col) or PALETTE[i % len(PALETTE)]
                       for i, (_, _, col) in enumerate(items)],
               alphas=[col[3] if isinstance(col, tuple) and len(col) > 3 else 1.0 for _, _, col in items],

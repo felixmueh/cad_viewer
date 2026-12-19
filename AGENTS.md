@@ -31,6 +31,10 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
 - Tabs, `show(scene="name")`, and file tabs that reload STEP/STL/GLB/3MF files (`open_file`, `--open`), in a
   tab strip above the view, grouped by project, rearranged by dragging; a tab keeps versions on request
   (`show(new_version=)`) (ocp_viewer, `server/tabs.py`, `server/file_tabs.py`; spec in `.scratch/viewer-tabs/`).
+- Model cache: the page keeps the last six models it drew and the server sends a `model_ref` (key + config) for a
+  version step, switch or reload, so a step to a kept version is drawn from memory (ocp_viewer `server/scene.py`,
+  `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once
+  (three-cad-viewer).
 
 The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
 in each fork.

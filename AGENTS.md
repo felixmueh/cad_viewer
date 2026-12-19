@@ -32,6 +32,11 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   tab strip above the view, grouped by project, rearranged by dragging; a tab keeps versions on request
   (`show(new_version=)`); each tab keeps its own camera, and Ctrl+click on a tab copies its camera (and joints
   pose) onto the tab on screen (ocp_viewer, `server/tabs.py`, `server/file_tabs.py`; spec in `.scratch/viewer-tabs/`).
+- Recipe links: a tab link that says where its scene comes from (`/go?project=…&tab=…&from=cad/lamp:exploded`,
+  `&worktree=`, ocpview's scene options) is built when the viewer does not hold the tab, by running `ocpview.py`
+  in that folder of the project; a link followed from another site's page asks first (ocp_viewer
+  `server/recipes.py`, `server/pages.py`, started with `--projects` and `--ocpview`; `ocpview.py` prints such
+  links and starts the live viewer with the folder `cad_viewer` is cloned in as `--projects`).
 - Model cache: the page keeps the last six models it drew and the server sends a `model_ref` (key + config) for a
   version step, switch or reload, so a step to a kept version is drawn from memory (ocp_viewer `server/scene.py`,
   `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once, and

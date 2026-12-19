@@ -106,3 +106,6 @@
 - three-cad-viewer joint handles: the hover tint replaces the part's colour with light blue, so a blue part (the demo's pitch arm) lit as selected changes little in hue; an outline or a tint that keeps the colour would read better.
 - three-cad-viewer: the section and joint overlays both sit at z-index 50 in the canvas's parent; a section plane's handle (Clip tab) and a joint handle can show at once, and whichever was appended last wins a press where they overlap.
 - three-cad-viewer joint handles: the label's unit for prismatic joints is hard-coded " mm" (as the old tooltip's), whatever the model's units.
+- A recipe link builds only a tab the viewer does not hold: a held tab is shown as it was, also when its files changed since (rebuilding a stale tab was left for later, 2026-12-19).
+- The scene options and the name patterns a recipe link may carry are written twice: ocp_viewer `server/recipes.py` (`OPTIONS`, `_NAME`, `_MODULE`) and `ocpview.py` (`RECIPE_OPTIONS`, `_RECIPE_NAME`, `_RECIPE_MODULE`); a scene option added to ocpview must be added to both, or its links lose it.
+- The copied-in renderer in the main `ocp_viewer` checkout (`ocp_viewer/server/static/js/three-cad-viewer.esm.js`) predates joints (no `getGroupPoses`), so the joints-panel tests fail against it; the build in `~/.cache/cad_viewer/ocp_viewer` has the current one.

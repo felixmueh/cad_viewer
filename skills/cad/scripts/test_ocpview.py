@@ -37,6 +37,65 @@ class TabLinkTest(unittest.TestCase):
         self.assertEqual(ocpview._tab_link(3940, file="/home/me/projects/lamp/the assembly.step"),
                          "http://127.0.0.1:3940/go?file=/home/me/projects/lamp/the+assembly.step")
 
+    def test_a_recipe_is_added_to_a_shown_tab_s_link_and_stays_readable(self):
+        recipe = [("worktree", "wide"), ("from", "cad/shade:exploded"), ("transparent", "glass*,base"), ("cut", "y=0")]
+        self.assertEqual(ocpview._tab_link(3940, project="lamp", tab="wide: shade", recipe=recipe),
+                         "http://127.0.0.1:3940/go?project=lamp&tab=wide%3A+shade"
+                         "&worktree=wide&from=cad/shade:exploded&transparent=glass%2A,base&cut=y=0")
+
+
+class RecipeTest(unittest.TestCase):
+    """What a --live call's link says about where its scene comes from, in a projects folder with the project
+    `lamp` (a main checkout and the worktree `wide`)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.projects = Path(cls.tmp.name).resolve() / "projects"
+        cls.lamp = cls.projects / "lamp"
+        (cls.lamp / "cad" / "out").mkdir(parents=True)
+        git = ["git", "-C", str(cls.lamp), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+        subprocess.run([*git, "worktree", "add", "-q", ".worktrees/wide", "-b", "wide"], check=True)
+        (cls.lamp / ".worktrees" / "wide" / "cad").mkdir()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def recipe(self, folder, inputs, **options):
+        return ocpview._recipe(folder, inputs, options, projects=self.projects)
+
+    def test_a_module_is_named_from_the_checkout_s_root(self):
+        self.assertEqual(self.recipe(self.lamp / "cad", ["shade:exploded"]), [("from", "cad/shade:exploded")])
+        self.assertEqual(self.recipe(self.lamp, ["shade"]), [("from", "shade")])
+
+    def test_a_worktree_is_named(self):
+        self.assertEqual(self.recipe(self.lamp / ".worktrees" / "wide" / "cad", ["shade"]),
+                         [("worktree", "wide"), ("from", "cad/shade")])
+
+    def test_a_file_is_named_by_its_path_in_the_checkout(self):
+        self.assertEqual(self.recipe(self.lamp / "cad", ["out/body.glb"]), [("from", "cad/out/body.glb")])
+
+    def test_the_scene_options_given_follow_in_order_and_the_default_view_is_left_out(self):
+        self.assertEqual(
+            self.recipe(self.lamp / "cad", ["shade"], view="iso-right", pose="pitch=30", transparent="",
+                        dim=["0,0,0:1,0,0", "0,0,0:0,1,0"], cut=None),
+            [("from", "cad/shade"), ("dim", "0,0,0:1,0,0"), ("dim", "0,0,0:0,1,0"), ("transparent", ""),
+             ("pose", "pitch=30")])
+        self.assertEqual(self.recipe(self.lamp / "cad", ["shade"], view="top"), [("from", "cad/shade"), ("view", "top")])
+
+    def test_what_a_link_cannot_say_has_no_recipe(self):
+        cad = self.lamp / "cad"
+        self.assertIsNone(self.recipe(cad, ["shade", "base"]), "several inputs")
+        self.assertIsNone(self.recipe(cad, ["../../elsewhere/body.glb"]), "a file outside the checkout")
+        self.assertIsNone(self.recipe(cad, ["parts.shade"]), "a module the viewer would not take")
+        self.assertIsNone(self.recipe(self.projects, ["shade"]), "outside Git")
+        self.assertIsNone(ocpview._recipe(cad, ["shade"], {}, projects=self.projects.parent),
+                          "a project that is not in the projects folder")
+
 
 class TransparencyTest(unittest.TestCase):
     LABELS = ["rail", "carriage", "axis/belt", "axis/pulley"]

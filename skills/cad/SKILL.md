@@ -60,8 +60,12 @@ override this skill where they conflict.
     `--open FILE` opens a STEP/STL/GLB/3MF in a tab that reloads whenever the file changes: use it for the exported
     assembly. While the user looks at another project, your scene does not take the screen: its tab and project get a
     dot. Every `--live` and `--open` call (and `shot(live=True)`) prints `tab link: …`, which gets them to that tab,
-    open or closed: whenever you tell them what you showed, give them that tab's link. Keep the viewer running: its tabs
-    survive a restart, but `--stop-live` stops the view the user may be looking at.
+    open or closed: whenever you tell them what you showed, give them that tab's link. A `--live` link is a recipe
+    link where it can be (one module or file, in a project cloned beside `cad_viewer`): it carries where the scene
+    comes from (`&from=cad/lamp:exploded`, the worktree, the scene options), and a viewer that does not hold the tab,
+    on another machine or weeks later, builds it from the files. Links in a document that outlives the session must
+    be recipe links: copy the printed one whole. Keep the viewer running: its tabs survive a restart, but
+    `--stop-live` stops the view the user may be looking at.
   - Versions: `--live --new-version[="NAME"]` (`shot(..., new_version=)`) keeps the tab's scene so far as an
     earlier version and puts yours on top. Use it for a new iteration the user may want to compare with the last (a
     thicker wall, option B of a part in the same tab), named by what changed; leave the name out only when nothing

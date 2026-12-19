@@ -28,7 +28,10 @@ under "other"), or with --tab NAME in the tab NAME (in a worktree "worktree: NAM
 side. A scene for a project the user is not looking at does not take the screen: its tab and project get a dot. --open
 FILE opens files (STEP, STL, GLB, 3MF) in tabs the viewer reloads whenever the file changes, in the project of the
 file's Git repository. The first call starts the viewer and prints its URL; it keeps running until --stop-live.
-Every --live and --open call prints its tab's link, which gets the user to that tab, open or closed.
+Every --live and --open call prints its tab's link, which gets the user to that tab, open or closed. A --live link
+is a recipe link where it can be (one module or file inside a project beside cad_viewer): it says where the scene
+comes from (&from=FOLDER/MODULE:FUNC, the worktree, the scene options), so a viewer that does not hold the tab, on
+another machine or weeks later, builds it by running this script there. Put that link in documents.
 A tab holds versions that the user steps through (`[` and `]`): --new-version keeps what the tab showed so far as an
 earlier version and puts the new scene on top, named by --new-version=NAME if given (with the `=`: a bare
 --new-version takes no name); without it a scene replaces the newest version.
@@ -1349,9 +1352,9 @@ LIVE_PORT = int(os.environ.get("OCPVIEW_LIVE_PORT", 3940))
 LIVE_TITLE = "CAD"
 
 
-def _project(cwd):
-    """(project, worktree) of the Git repository `cwd` is in: the main checkout's folder name, and the worktree's
-    folder name or None in the main checkout. None outside Git."""
+def _checkout(cwd):
+    """(main, top) of the Git repository `cwd` is in: its main checkout's folder and the folder of the checkout
+    `cwd` is in (the same, or a worktree's). None outside Git."""
     try:
         r = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--path-format=absolute", "--show-toplevel",
                             "--git-common-dir"], capture_output=True, text=True, timeout=10)
@@ -1361,6 +1364,16 @@ def _project(cwd):
         return None
     top, common = (Path(line) for line in r.stdout.splitlines())
     main = common.parent if common.name == ".git" else top     # a worktree shares its main checkout's .git
+    return main, top
+
+
+def _project(cwd):
+    """(project, worktree) of the Git repository `cwd` is in: the main checkout's folder name, and the worktree's
+    folder name or None in the main checkout. None outside Git."""
+    found = _checkout(cwd)
+    if found is None:
+        return None
+    main, top = found
     return main.name, (None if top == main else top.name)
 
 
@@ -1397,24 +1410,84 @@ def _live_tab(cwd, tab=None):
     return project, tab or "main"
 
 
-def _tab_link(port, *, project=None, tab=None, file=None):
+def _tab_link(port, *, project=None, tab=None, file=None, recipe=None):
     """The link that puts a live viewer tab on screen, open or closed (the viewer's `/go`): the shown tab `tab` of
-    `project` (None: the project None, outside Git), or the file tab of `file` (an absolute path). The values are
-    URL-encoded, but a path keeps its slashes, so the user can read it."""
+    `project` (None: the project None, outside Git), or the file tab of `file` (an absolute path). With `recipe`
+    (from _recipe) it is a recipe link: it also says where the scene comes from, and a viewer that does not hold
+    the tab builds it. The values are URL-encoded, but a path keeps its slashes, so the user can read it."""
     from urllib.parse import urlencode
     if file is not None:
         query = {"file": str(file)}
     else:
         query = {"project": project, "tab": tab} if project is not None else {"tab": tab}
-    return f"http://127.0.0.1:{port}/go?{urlencode(query, safe='/')}"
+    link = f"http://127.0.0.1:{port}/go?{urlencode(query, safe='/')}"
+    return link + "&" + urlencode(recipe, safe="/:,=") if recipe else link
 
 
-def _tab_link_line(viewer, file=None):
+def _tab_link_line(viewer, file=None, recipe=None):
     """The line every --live and --open call prints: `tab link: …` for `viewer`'s tab (from _live_viewer), or for
     the file tab of `file`."""
     if file is not None:
         return f"tab link: {_tab_link(viewer['port'], file=file)}"
-    return f"tab link: {_tab_link(viewer['port'], project=viewer['project'], tab=viewer['scene'])}"
+    return f"tab link: {_tab_link(viewer['port'], project=viewer['project'], tab=viewer['scene'], recipe=recipe)}"
+
+
+# The folder whose subfolders are the projects a recipe link may build from: where cad_viewer is cloned, beside
+# the projects that use it. The live viewer is started with it (_live_viewer).
+PROJECTS = CAD_VIEWER.parent
+# The options that say what the scene is, which a recipe link carries; and what its names may look like. Both as
+# the viewer's recipes.py has them: it shows nothing else from a link.
+RECIPE_OPTIONS = ("view", "focus", "width", "center", "cut", "only", "hide", "dim", "label", "holes", "caption",
+                  "transparent", "pose")
+_RECIPE_NAME = r"[A-Za-z0-9_][A-Za-z0-9_.+-]*"
+_RECIPE_MODULE = r"[A-Za-z_][A-Za-z0-9_]*(:[A-Za-z_][A-Za-z0-9_]*)?"
+
+
+def _recipe(cwd, inputs, options, projects=None):
+    """What a recipe link adds to the tab link of `ocpview.py INPUTS --live OPTIONS` run in `cwd`: the pairs
+    (`worktree`, `from`, then the scene options given) that let a viewer show the scene again. None when a link
+    cannot say it: several inputs, outside a project in `projects` (default PROJECTS), a file outside the
+    checkout, or names the viewer would not take.
+
+    options: {name: value} of RECIPE_OPTIONS as given on the command line; a list for an option given several
+    times; None and the default view are left out.
+    """
+    import re
+    found = _checkout(cwd)
+    if found is None or len(inputs) != 1:
+        return None
+    main, top = found
+    if main.parent != Path(projects or PROJECTS).resolve():
+        return None
+    worktree = None if top == main else top.name
+    if worktree is not None and top.parent != main / ".worktrees":
+        return None
+    spec = inputs[0]
+    is_file = Path(spec).suffix.lower() in FILE_SUFFIXES
+    target = (Path(cwd) / spec).resolve() if is_file else Path(cwd).resolve() / spec
+    try:
+        source = target.relative_to(top)
+    except ValueError:
+        return None
+    names = [main.name, *([worktree] if worktree else []), *source.parts[:-1], *([source.name] if is_file else [])]
+    if not all(re.fullmatch(_RECIPE_NAME, name) for name in names):
+        return None
+    if not is_file and not re.fullmatch(_RECIPE_MODULE, source.name):
+        return None
+    pairs = [("worktree", worktree)] if worktree else []
+    pairs.append(("from", source.as_posix()))
+    for name in RECIPE_OPTIONS:
+        value = options.get(name)
+        if value is None or (name == "view" and value == "iso-right"):
+            continue
+        pairs += [(name, v) for v in (value if isinstance(value, list) else [value])]
+    return pairs
+
+
+def _viewer_builds_recipes():
+    """Whether the shared venv's ocp_viewer takes --projects and --ocpview (recipe links); an older one would not
+    start with them."""
+    return any((SHARED_VENV / "lib").glob("python*/site-packages/ocp_viewer/server/recipes.py"))
 
 
 def _live_viewer(cwd, tab=None):
@@ -1436,11 +1509,14 @@ def _live_viewer(cwd, tab=None):
             return viewer
         _prune_viewer_registry()
         python = SHARED_VENV / "bin" / "python"      # the patched viewer (SpaceMouse, tabs), whatever the project runs
+        # Recipe links: the viewer builds a tab it does not hold from the projects beside cad_viewer, with this script.
+        recipes = (["--projects", str(PROJECTS), "--ocpview", str(Path(__file__).resolve())]
+                   if _viewer_builds_recipes() else [])
         try:
             r = subprocess.run(["systemd-run", "--user", f"--unit={_unit(port)}", "--collect", "--quiet",
                                 f"--working-directory={Path.home()}", "--setenv=PYTHONUNBUFFERED=1", str(python),
                                 "-m", "ocp_viewer", "--host", "127.0.0.1", "--port", str(port),
-                                "--title", LIVE_TITLE],
+                                "--title", LIVE_TITLE, *recipes],
                                capture_output=True, text=True, timeout=30)
             error = r.stderr.strip() if r.returncode else None
         except (OSError, subprocess.TimeoutExpired) as e:
@@ -1682,7 +1758,9 @@ def main():
     if not resp.get("ok"):
         sys.exit(1)
     if a.live:
-        print(_tab_link_line(viewer))
+        # A new version is one more scene in the tab, which a link cannot rebuild: that tab's link stays plain.
+        given = {name: getattr(a, name) for name in RECIPE_OPTIONS}
+        print(_tab_link_line(viewer, recipe=None if a.new_version else _recipe(cwd, a.inputs, given)))
 
 
 if __name__ == "__main__":

@@ -92,3 +92,9 @@
 - ocp_viewer's joint and `pose_dependent` globs (name, path, path end) don't fit ocpview's flattened compound children (`parent∕child` straight under `/Group`): `parts=["head"]` names nothing there. ocpview translates its own globs to exact names; anyone calling `show()` with flattened names meets the same gap.
 - ocpview pictures at a pose: the framing box follows the pose (`_posed`), but the camera distance and three-cad-viewer's own bounding box stay as built; a pose that swings parts far outside the as-built bounding sphere might meet the near/far planes (not seen on the gimbal).
 - ocpview `--only`/`--hide` with joints: a shown joint whose parent's parts are all hidden is refused (its placement needs the parent's motion, and ocp_viewer's Joint needs at least one part); a picture of only the head at a pose needs `--focus head` instead.
+- Page reload resets the camera to the show's view (`scene._for_a_new_page`) while the joints poses survive the
+  reload (sessionStorage); the server could replay the active tab with the page's last reported camera.
+- A tab left while compare is on gets no remembered camera (the camera then is the comparison's), so its next
+  visit falls back to its show's view (ocp_viewer `joints`, `Tabs._camera_for`).
+- `templates/viewer.html` can't use JS template literals: `$` is string.Template's and test_pages asserts none
+  survive; logic with string building belongs in a static module.

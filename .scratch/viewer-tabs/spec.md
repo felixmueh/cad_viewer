@@ -14,8 +14,8 @@ whatever was on screen, and a second picture needs a second viewer. Decided on 2
     changes. No Python source (`.py`) is opened: a `.py` is shown by running it, which is a shown tab.
 - **Recent files:** every opened file goes to a list (most recent first, 20 entries) that the page offers when opening
   a tab. The list and the open file tabs survive a restart (`$XDG_STATE_HOME/ocp_viewer/tabs-<port>.json`, so a second viewer keeps its own).
-- **Switching** sends the tab's scene to the page and loads its model into the backend; the camera is kept, so
-  flipping between two versions shows the difference. A `show()` makes its tab the active one; a file tab reloading
+- **Switching** sends the tab's scene to the page and loads its model into the backend; the camera is the tab's
+  own (see Camera in Projects; until 2026-12-19 it was kept, so flipping between two tabs showed the difference). A `show()` makes its tab the active one; a file tab reloading
   does not. (Narrowed to one project on 2026-12-13, see Projects.)
 - **The page's title is the active tab's**: a file tab's path (`~` for the home folder), a shown tab's name. Copy for
   agent puts the title in front of its line, so the line says which tab and which file it came from.
@@ -57,9 +57,15 @@ three-cad-viewer's core):
   A file tab restored at start is not marked.
 - **Each project remembers** the tab it last had on screen; clicking the project returns to it. A project never on
   screen offers its newest scene.
-- **Camera:** kept when switching within a project; remembered per project when a switch leaves it (from the page's
-  status reports) and restored on the way back; a project with no remembered camera gets the view its show asked for
-  (the fitted view). Closing a project's last tab forgets what it remembered.
+- **Camera** (per tab since 2026-12-19; Felix: views synced between tabs by default are weird): remembered per tab
+  when a switch leaves it (from the page's status reports; a show that puts another tab on screen counts) and
+  restored on the way back, across projects or within one; a tab never left gets the view its show asked for (the
+  fitted view). A version step keeps the camera. While compare is on, a switch keeps the camera (the comparison's)
+  and remembers none. Closing a tab forgets its camera. The strip's `tabs` message carries each tab's remembered
+  `camera` (or null), which a **Ctrl+click** on a tab (Cmd+click on macOS) copies onto the tab on screen together
+  with its joints pose, without switching: two tabs lined up to flip between (`../viewer-joints/spec.md`). The
+  state file keeps the tabs' cameras (`tab_cameras`) across a restart. Until then: kept within a project and
+  remembered per project.
 - **Closing** the tab on screen puts a neighbour of the same project there; the last tab of a project gives way to
   the neighbouring project's remembered tab.
 - **`+`** lists the recent files of the project on screen first, the others below a line.

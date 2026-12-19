@@ -65,3 +65,47 @@ the skill's demo or a template for `assembly_joints()`. Run: start a viewer from
 `PYTHONPATH=$PWD ../../.venv/bin/python examples/joints_demo.py --port N [--pose reach] [--version NAME]`.
 Renderer limitation found: faces flush across two joints are reported as colliding once one turns
 (SESSION.md); the demo leaves a 0.5 mm gap.
+
+**2026-12-19: pose and view per tab, Ctrl+click copies them** (Felix: "both for the view and for the poses, it's
+a bit weird that they're synced between tabs by default"). On ocp_viewer `joints`.
+
+How it was before (found in the code):
+- *Camera:* the server decides where the page's camera goes on every switch (`Tabs._camera_for`,
+  `Scene.messages(camera=)`), from the camera the page reports with every render (`sockets.page_camera`). Within a
+  project a switch sent `KEEP` (the page kept its camera, so two tabs flipped like versions); a switch leaving a
+  project remembered the camera *per project* and a switch back restored it; a project never seen got its show's
+  camera. A version step keeps the camera. A show that put another tab of the project on screen just relayed the
+  show's config (usually `resetCamera: keep`, so the camera carried over). Closing the tab on screen: `KEEP` for a
+  neighbour in the project, the remembered camera for another project. The per-project cameras were kept across a
+  restart (`tab_store`, index key `cameras`). While compare is on the same rules ran on the composed scene. A
+  reload gets the show's camera (`_for_a_new_page`), not the page's last.
+- *Pose:* the page held one pose by joint name (`held`) and every model took it, whatever tab it belonged to; the
+  show's `pose=` won only for a new show and the page's first model.
+
+What it is now:
+- *Camera per tab* (`server/tabs.py`): `Tabs._cameras` is keyed by tab id; a switch remembers the camera of the
+  tab it leaves (a show that puts another tab on screen counts) and restores the arriving tab's, or sends its
+  show's camera when it was never left. Version steps keep the camera. Closing the tab on screen restores the
+  camera of the tab that takes its place; a closed tab's camera is forgotten. While compare is on, a switch keeps
+  the camera and remembers none (`keep_camera`, `sockets.comparing`): the camera is the comparison's, and side by
+  side's "camera from before" still returns on leaving it (TODO, not done: a tab left during compare has no
+  remembered camera afterwards, so it gets its show's view next time). Kept across a restart under the index key
+  `tab_cameras` (old `cameras` entries lapse). The `tabs` message carries each tab's `camera` (or null).
+- *Pose per tab* (`static/js/joints-panel.js`): `heldByTab`, by tab id (`tabIdOf`, as saved configurations);
+  a model takes its own tab's pose; a tab not drawn before starts at its show's `pose=` or as built; a new show's
+  `pose=` still wins. Kept in the page, and written to sessionStorage on `pagehide`, so a reload keeps it (a fresh
+  page or a `?tabs=0` screenshot page starts without). Not on the server: only the page reads it, and it changes
+  every frame of a drag. Decision: the reload keeping the pose replaces "the first model a page draws takes the
+  show's pose" for reloads; screenshot pages are fresh, so they still draw the show's pose.
+- *Ctrl+click* (Cmd+click; on macOS Ctrl+click is the right click) on a tab in the strip, or a project (its
+  selected tab): `copyFromTab` in `templates/viewer.html` copies the tab's pose (`joints.copyPoseFrom`: by name,
+  clamped, joints it lacks unchanged, followers recomputed, stops Play) and its camera from the strip
+  (`setCameraTarget`, then position, quaternion, zoom, each notifying so the server has it) onto the tab on screen,
+  without a switch and without a glide. The strip shows a notice for 4 s (`tabStrip.say`): `pose and view from
+  "joints-demo: gimbal"`, or what was missing (`no pose seen for it yet`, `no view kept for it yet: visit it
+  once`), or `"…" is the tab on screen`. Tab tooltips name Ctrl+click under the Shift-click line. Shift-click
+  pins as before; the strip's key handler ignores Ctrl anyway, and a Ctrl+press without a move starts no drag.
+- Tests: `tests/test_joints_panel.py` (section "Each tab's own pose and view, and Ctrl+click": switch does not
+  carry the pose, first-seen tab takes its show's pose, poses survive a reload, camera per tab, version step keeps
+  the camera, Ctrl+click on a tab and on a project, the notices, Shift-click still pins), server tests for the
+  per-tab camera in `test_tabs.py`, `test_tab_projects.py` (incl. closing), `test_tab_store.py`.

@@ -12,7 +12,7 @@ and keep a pose while swapping versions. Decided with Felix on 2026-12-19 (a cha
 
 **In v1:** revolute and prismatic joints in a tree, with limits; couplings (a joint that follows another by a
 ratio); named configurations from the agent; configurations Felix saves; sliders; collision highlight; playback
-between configurations; the pose kept across version steps and tab switches; parts whose shape depends on the
+between configurations; the pose kept per tab across version steps (and copied between tabs by Ctrl+click); parts whose shape depends on the
 pose (cables, springs) marked as such.
 
 **Not in v1 (TODO, keep the format open to them):** closed loops and a solver (OndselSolver or MuJoCo were the
@@ -108,10 +108,20 @@ A **Joints panel** that appears when the model on screen has a `mechanism`, clos
   compare moves loop has.
 - **Collisions toggle:** when on, the check runs after every pose change (throttled while dragging) and the panel
   lists the colliding pairs; a click on a pair isolates the two parts.
-- **Pose kept across models:** the page holds the current values by joint name. A model that arrives (a version
-  step, a tab switch, a new show into the tab) takes them for joints of the same name, clamped to its limits;
-  other joints start at their `at`. A `pose=` in the show wins. So swapping baseline against reach, or stepping
-  versions, keeps the head where Felix put it. "As built" resets.
+- **Pose per tab** (changed 2026-12-19; it was one pose carried across tabs): each tab keeps its own current
+  values by joint name. A model that arrives in the tab (a version step, a new show into it) takes them for joints
+  of the same name, clamped to its limits; other joints start at their `at`. A new show's `pose=` wins; a tab the
+  page has not drawn before starts at its show's `pose=`, or as built. A tab switch never carries a pose over: the
+  tab switched to gets back its own. So stepping versions keeps the head where Felix put it. "As built" resets.
+  The poses live in the page (keyed by tab id) and in the browser tab's sessionStorage, so a reload keeps them; a
+  fresh page starts without them. The camera is per tab too (server-side, `server/tabs.py`): a switch restores
+  the tab's camera from when it was last left, a tab never left gets its show's camera; a version step keeps it;
+  while compare is on a switch keeps the camera, the comparison's.
+- **Ctrl+click on a tab** (Cmd+click on macOS) copies that tab's pose (by joint name, clamped, joints it lacks
+  unchanged, followers recomputed) and its camera onto the tab on screen, without switching; on a project, from
+  the tab a click on it would select. A notice in the strip says what was copied, and what was not (a tab this
+  page never drew has no pose here; a tab never left has no kept camera). This is how two tabs are lined up to
+  flip between them (baseline against reach).
 - **Copy for agent** (the existing right-click line) gains the current pose when it is not as built:
   `| pose: pitch=80 yaw=40` (and the configuration's name when it is one).
 - Screenshots (`ocpview`) are taken at the pose the show asked for.

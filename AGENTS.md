@@ -43,10 +43,11 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   Joints panel with sliders, configurations (glide, Play, save), a collisions toggle, the pose kept per tab and
   copied by Ctrl+click on a tab, and a lock (J) that unlocks dragging joints in the view: a click on a jointed part
   selects its joint and shows its small Mayo-style handle (an arrow or an arc, in the section planes' look), dragged
-  or by the part itself (ocp_viewer `static/js/joints-panel.js`); the renderer's group poses, collision check and
-  joint handles (three-cad-viewer `Viewer.setGroupPoses`, `checkCollisions`, `setJointGizmos`; `src/scene/poses.ts`,
-  `collisions.ts`, `joint-gizmos.ts`, `src/ui/joint-handle.ts`, shared look in `src/ui/viewport-handle.ts`). Demo:
-  ocp_viewer `examples/joints_demo.py`.
+  or by the part itself (ocp_viewer `static/js/joints-panel.js`), a slide with its parent slide in their plane
+  (`Joint(drag_with=)`, `JointGizmo.dragWith`) and a joint's parts as an ancestor's (`drag_as`, `dragAs`); the
+  renderer's group poses, collision check and joint handles (three-cad-viewer `Viewer.setGroupPoses`,
+  `checkCollisions`, `setJointGizmos`; `src/scene/poses.ts`, `collisions.ts`, `joint-gizmos.ts`,
+  `src/ui/joint-handle.ts`, shared look in `src/ui/viewport-handle.ts`). Demo: ocp_viewer `examples/joints_demo.py`.
 
 The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
 in each fork.

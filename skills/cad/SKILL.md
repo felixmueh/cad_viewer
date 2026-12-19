@@ -83,6 +83,9 @@ override this skill where they conflict.
   - `poses`: the configurations worth reviewing (rest, working pose, each extreme), named, with a `note`.
   - `pose_dependent`: parts right only as built (cables, springs, belts); the viewer ghosts them in other poses and
     leaves them out of its collision check.
+  - Dragging in the view: a part on two slides (x, then a height under it) follows the mouse in their plane when the
+    height takes `drag_with="x"`. A joint whose parts should pull the slides that carry them instead of turning it
+    (a motor flipped to either side of its wheel) takes `drag_as="height"`; it is then turned by its own handle.
   - Pictures at a pose: `--pose NAME` or `--pose pitch=80,yaw=40` (`shot(..., joints=, pose=)`).
   - The user saves configurations in the viewer: `--poses` prints the tab's as JSON, and `--pose NAME` shows one.
 - **A pasted viewer line** (the user's right-click > Copy for agent: `[project] /Group/slider face#246 Cylinder centre=…

@@ -22,7 +22,8 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   `Viewer.setSpaceMouse`; `ocp_viewer/ocp_viewer/server/templates/viewer.html` turns it on.
 - Section planes, Mayo-style cutting planes (three-cad-viewer).
 - Annotations, `show(dims=, labels=, highlight=, caption=, scale_bar=)` (both).
-- Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer).
+- Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer);
+  on a tab: Copy for agent, Copy name (ocp_viewer, `tab-strip.js`).
 - View cube in the view's corner, in place of the toolbar's preset view buttons (three-cad-viewer).
 - Idle tools: tools render on input, not every frame (three-cad-viewer).
 - Tab title, `python -m ocp_viewer --title NAME` (ocp_viewer).

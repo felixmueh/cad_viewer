@@ -111,7 +111,8 @@ PALETTE = [(0.85, 0.65, 0.15), (0.25, 0.5, 0.85), (0.8, 0.3, 0.3), (0.3, 0.7, 0.
 
 def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None, center=None, dims=None,
          labels=None, highlight=None, caption=None, transparent=None, live=False, tab=None, new_version=False,
-         joints=None, poses=None, pose=None, pose_dependent=None, choices=None, hud=None, **show_options):
+         joints=None, poses=None, pose=None, pose_dependent=None, choices=None, hud=None, drawings=None,
+         **show_options):
     """Show `parts` in the headless OCP CAD Viewer and save a PNG; return its path.
 
     Uses the same background service as the command line (started if needed), so a picture takes well
@@ -131,6 +132,9 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
                 the user moves them: Label(at, lambda pitch: f"{pitch:.0f}°").
     hud:        pictures and texts pinned to the view (ocp_viewer.Hud): a matplotlib Figure, an SVG or PNG, or
                 text=; Hud(figure, cursor="pitch") marks the joint's value on a plot of it as the slider moves.
+    drawings:   2D explanations on a plane of the model (ocp_viewer.Drawing(plane, items, on=)): Line, Arrow, Distance,
+                Angle, CentreMark, Text, Hatch, ... in the plane's (u, v), drawn over the model; items may be a
+                function of joints. Over a cut seen square (cut=, view=) they read as a section drawing.
     transparent: True turns the viewer's transparency on, for all parts; a glob or a list of globs on the labels
                 makes those parts start see-through, as right-click > "Make transparent" leaves them, so the user can
                 switch them back. Use this, not an alpha in a part's colour, which he cannot undo.
@@ -182,6 +186,8 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
                                labels=labels, highlight=highlight, caption=caption, framed=_posed(items, mechanism))
     if hud is not None:
         kw["hud"] = _attached(hud, [label for label, _, _ in items])
+    if drawings is not None:
+        kw["drawings"] = _attached(drawings, [label for label, _, _ in items])
     kw.update(_transparency(transparent, [label for label, _, _ in items]))
     kw.update(mechanism)
     kw.update(show_options)
@@ -469,7 +475,7 @@ def _joints_of(module, function):
 # replaces the tab's annotations without sending the model again; it shows the scene again when a .py file of the
 # folder changes. A function with its own pose has `<function>_explain()`, as `<function>_joints()`.
 
-EXPLAIN_KEYS = ("labels", "dims", "highlight", "caption", "hud")
+EXPLAIN_KEYS = ("labels", "dims", "highlight", "caption", "hud", "drawings")
 
 
 def _explainer_of(module, function):
@@ -1407,7 +1413,7 @@ class _Service:
             return {"text": "", "time": req.get("since"), "rebuilt": False}
         scene = self.scene(req, current)
         _items, _mechanism, _live_kw, _objs, kw, _section, notes, _pose = scene
-        annotations = {key: kw[key] for key in ("dims", "labels", "highlight", "caption", "hud") if key in kw}
+        annotations = {key: kw[key] for key in ("dims", "labels", "highlight", "caption", "hud", "drawings") if key in kw}
         ocp_viewer.annotate(project=project, scene=scene_name, port=port, **annotations)
         values = ",".join(f"{k}={v:g}" for k, v in current["values"].items())
         choices = ",".join(f"{k}={v}" for k, v in current["choices"].items())
@@ -1500,8 +1506,9 @@ class _Service:
                           labels=explained.get("labels", []) + labels,
                           highlight=explained.get("highlight", []) + highlight, caption=caption,
                           framed=_posed(items, mechanism))
-        if explained.get("hud"):
-            kw["hud"] = _attached(explained["hud"], [n for n, _, _ in items])
+        for key in ("hud", "drawings"):
+            if explained.get(key):
+                kw[key] = _attached(explained[key], [n for n, _, _ in items])
         kw.update(_transparency(req.get("transparent"), [n for n, _, _ in items]))
         kw.update(mechanism)
         return items, mechanism, live_kw, objs, kw, section, notes, pose

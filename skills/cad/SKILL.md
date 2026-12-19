@@ -110,6 +110,10 @@ override this skill where they conflict.
     (see "explanations that follow the pose" in `ocpview.py`); `--live --watch` calls it again whenever the user lets
     go of a joint and replaces the tab's annotations without resending the model (from a script of your own:
     `ocp_viewer.annotate(project, scene, labels=...)`).
+  - 2D explanations on a plane of the model: `shot(..., drawings=[Drawing(Plane.XZ, [CentreMark(axis),
+    Arrow(g, below_g), Distance(a, b, "lever arm"), Angle(axis, 20, 0, -pitch)])])`, items in the plane's (u, v),
+    drawn over the model from any side; `items` may be a function of joints (`lambda pitch: [...]`) so the drawing
+    follows the slider. Over a cut (`--cut y=0`, view square to it) it reads as a section drawing.
   - Dragging in the view: a part on two slides (x, then a height under it) follows the mouse in their plane when the
     height takes `drag_with="x"`. A joint whose parts should pull the slides that carry them instead of turning it
     (a motor flipped to either side of its wheel) takes `drag_as="height"`; it is then turned by its own handle.

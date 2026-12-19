@@ -29,7 +29,9 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   panels (`Viewer.setAnnotationKeepOut`); `show(hud=[Hud(...)])` pins plots, pictures and notes to the view, a plot's
   cursor following a joint; a label's text may be a function of joints (`Viewer.setAnnotationValues`); and
   `ocp_viewer.annotate()` replaces a tab's annotations without its model (`Viewer.setAnnotations`; server
-  `annotations` command), which `ocpview.py --live --watch` uses to explain each pose (`assembly_explain(pose)`).
+  `annotations` command), which `ocpview.py --live --watch` uses to explain each pose (`assembly_explain(pose)`);
+  `show(drawings=[Drawing(plane, items)])` draws 2D explanations on a plane of the model (ocp_viewer `drawing.py`),
+  live over joints too. Demo of the two section-style routes: ocp_viewer `examples/lever_arm_demo.py`.
 - Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer);
   on a tab: Copy for agent, Copy name (ocp_viewer, `tab-strip.js`).
 - View cube in the view's corner, in place of the toolbar's preset view buttons (three-cad-viewer).

@@ -230,7 +230,7 @@ class ExplainTest(unittest.TestCase):
                                   "caption": "two"})
 
     def test_another_key_is_an_error_naming_the_right_ones(self):
-        with self.assertRaisesRegex(ValueError, "labels, dims, highlight, caption, hud"):
+        with self.assertRaisesRegex(ValueError, "labels, dims, highlight, caption, hud, drawings"):
             ocpview._explained([lambda pose: {"label": []}], {"values": {}, "choices": {}})
 
 

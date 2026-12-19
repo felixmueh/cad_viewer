@@ -1,6 +1,6 @@
 # 04 2D drawings on a plane, section-style views
 
-Status: needs a decision from Felix (both section routes prototyped, 2026-12-20, branches `explain`)
+Status: resolved (2026-12-20, branches `explain`): route A (Felix, 2026-12-20)
 Spec: ../spec.md, item 4 (prototype both section-style routes before choosing)
 
 ## The drawing vocabulary (built)
@@ -19,8 +19,8 @@ Spec: ../spec.md, item 4 (prototype both section-style routes before choosing)
 
 ## The two section-style routes (prototyped)
 
-Demo: ocp_viewer `examples/lever_arm_demo.py`, project joints-demo, tabs "lever arm: section view" (A) and
-"lever arm: inset" (B); the same lever-arm drawing in both (axis, weight, lever arm, angle, torque).
+Demo: ocp_viewer `examples/lever_arm_demo.py`, project joints-demo, tab "lever arm: section view" (A); route B
+was its tab "lever arm: inset" until the decision (in the history of the ocp_viewer `explain` branch, 1386d22).
 
 - A, a camera preset onto the cut model: clip plane at the drawing's plane, ortho camera square to it, the
   drawing live over the cut model. Follows the slider in the page, with no script running. Costs: the cut works
@@ -31,6 +31,8 @@ Demo: ocp_viewer `examples/lever_arm_demo.py`, project joints-demo, tabs "lever 
   picture of one pose, redrawn by a script per pose (`--watch` there, `annotate`), about a second each; the
   section's posing is the script's (the demo rotates the arm's leaves itself); small text at HUD size.
 
-## Open
+## Decision
 
-- Which route to keep, or both (A for a stop of a tour, B beside a tab with sliders)? Asked of Felix.
+Route A, the drawing live over the cut model seen square (Felix, 2026-12-20). Route B's prototype (the
+matplotlib section inset) was dropped from the demo; the drawing vocabulary serves A as it is. A's costs above
+stand: the cut needs the Clip tab open, so its panel and the plane's handle show (SESSION.md).

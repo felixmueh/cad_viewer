@@ -14,6 +14,7 @@
   ocpview.py gimbal --pose reach -o x.png                # the module's assembly_joints(), at its pose "reach"
   ocpview.py gimbal --live --pose pitch=30,yaw=-20       # ... at these joint values
   ocpview.py --poses                                     # the configurations the user saved in the tab, as JSON
+  ocpview.py gimbal --live --watch                       # explain each pose the user leaves the tab in
 
 MODULE is imported from the current folder; FUNC (default assembly_parts) returns [(label, shape, color)],
 shapes, or one shape; a non-callable attribute works too. A 3MF or GLB shows each object as a part with its
@@ -71,6 +72,9 @@ Options:
                           values (degrees, mm); the picture and the live view both
   --poses                 print the configurations the user saved in this project's tab (--tab NAME: that tab)
                           as JSON: [{"name", "values": {joint: value}, "note", "time"}]
+  --watch                 with --live: keep running; when the user lets go of a joint, explain the new pose
+                          (the module's assembly_explain(pose), see "explanations that follow the pose" in this
+                          file) without sending the model again, and show the scene again when a .py file changes
 
 More than this (other annotations, any ocp_viewer.show option, shapes built in your own script): call
 shot() from Python, see its docstring:  sys.path.insert(0, "<this folder>"); from ocpview import shot
@@ -107,7 +111,7 @@ PALETTE = [(0.85, 0.65, 0.15), (0.25, 0.5, 0.85), (0.8, 0.3, 0.3), (0.3, 0.7, 0.
 
 def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None, center=None, dims=None,
          labels=None, highlight=None, caption=None, transparent=None, live=False, tab=None, new_version=False,
-         joints=None, poses=None, pose=None, pose_dependent=None, choices=None, **show_options):
+         joints=None, poses=None, pose=None, pose_dependent=None, choices=None, hud=None, **show_options):
     """Show `parts` in the headless OCP CAD Viewer and save a PNG; return its path.
 
     Uses the same background service as the command line (started if needed), so a picture takes well
@@ -123,7 +127,10 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
     dims, labels, highlight, caption: passed to ocp_viewer.show (help(ocp_viewer.show)): dims=[(a, b),
                 (a, b, "text")], labels=[((x, y, z), "text")], highlight=[edge_or_face, (face, "red")].
                 Dim, Label and Highlight take on="glob": the part the annotation rides on when it moves (joints),
-                matched on the labels as `focus` is.
+                matched on the labels as `focus` is. A Label's text may be a function of joints, shown live as
+                the user moves them: Label(at, lambda pitch: f"{pitch:.0f}°").
+    hud:        pictures and texts pinned to the view (ocp_viewer.Hud): a matplotlib Figure, an SVG or PNG, or
+                text=; Hud(figure, cursor="pitch") marks the joint's value on a plot of it as the slider moves.
     transparent: True turns the viewer's transparency on, for all parts; a glob or a list of globs on the labels
                 makes those parts start see-through, as right-click > "Make transparent" leaves them, so the user can
                 switch them back. Use this, not an alpha in a part's colour, which he cannot undo.
@@ -173,6 +180,8 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
         raise ValueError("pose=, poses= and pose_dependent= need joints=")
     objs, kw, section = _scene(items, view=view, cut=cut, focus=focus, width=width, center=center, dims=dims,
                                labels=labels, highlight=highlight, caption=caption, framed=_posed(items, mechanism))
+    if hud is not None:
+        kw["hud"] = _attached(hud, [label for label, _, _ in items])
     kw.update(_transparency(transparent, [label for label, _, _ in items]))
     kw.update(mechanism)
     kw.update(show_options)
@@ -441,6 +450,64 @@ def _joints_of(module, function):
                          f"[glob, ...], 'choices': [Choice, ...]}} ('poses', 'pose_dependent' and 'choices' "
                          f"optional, 'joints' too with choices), not {spec!r}")
     return {key: _as_list(spec.get(key)) for key in JOINTS_KEYS}
+
+
+# ------------------------------------------------------------------ explanations that follow the pose
+#
+# A module that explains its design declares the explanation beside its parts, as a function of the pose:
+#
+#   def assembly_explain(pose):
+#       pitch = pose["values"]["pitch"]
+#       return {"labels": [Label(TIP, f"{torque(pitch):.1f} N·m at the motor", on="arm")],
+#               "hud": [Hud(plot(), cursor="pitch")], "caption": "why the spring"}
+#
+# `pose` is {"values": {joint: degrees or mm}, "choices": {name: option}}, as ocp_viewer.current_pose gives it:
+# the pose the scene is shown at (as built, or --pose). The keys are show()'s annotation keywords (EXPLAIN_KEYS),
+# with `on=` globs matched as --focus matches; the command line's --label, --dim and --caption come on top. A text
+# the page can tabulate (Label(at, lambda pitch: ...), a HUD cursor) follows a slider at once; for the rest,
+# `--live --watch` keeps running, calls the function again whenever the user lets go of a joint in the tab, and
+# replaces the tab's annotations without sending the model again; it shows the scene again when a .py file of the
+# folder changes. A function with its own pose has `<function>_explain()`, as `<function>_joints()`.
+
+EXPLAIN_KEYS = ("labels", "dims", "highlight", "caption", "hud")
+
+
+def _explainer_of(module, function):
+    """The module's explanation function for the parts `function` builds, or None (see the section comment)."""
+    names = ["assembly_explain"] if function == "assembly_parts" else [f"{function}_explain", "assembly_explain"]
+    return next((getattr(module, n) for n in names if callable(getattr(module, n, None))), None)
+
+
+def _built_pose(joints, pose=None):
+    """The pose a scene of `joints` is shown at, as _explained takes it: {"values", "choices"}.
+
+    As built, with `pose` (a name of the module's poses, or {joint: value}) over it; a configuration the user saved
+    in the tab, which only the viewer knows, explains as built.
+    """
+    values = {j.name: j.at for j in (joints or {}).get("joints", [])}
+    choices = {c.name: c.at for c in (joints or {}).get("choices", [])}
+    if isinstance(pose, dict):
+        values.update(pose)
+    elif isinstance(pose, str):
+        named = next((p for p in (joints or {}).get("poses", []) if p.name == pose), None)
+        values.update(named.values if named is not None else {})
+    return {"values": values, "choices": choices}
+
+
+def _explained(explainers, pose):
+    """The annotations of `explainers` at `pose`, as {key: [annotations]} (caption: the last one given)."""
+    merged = {}
+    for explain in explainers:
+        given = explain(pose) or {}
+        if not isinstance(given, dict) or set(given) - set(EXPLAIN_KEYS):
+            raise ValueError(f"{explain.__name__}(pose) returns a dict with keys from {', '.join(EXPLAIN_KEYS)}, "
+                             f"not {given!r}")
+        for key, value in given.items():
+            if key == "caption":
+                merged["caption"] = value
+            elif value is not None:
+                merged.setdefault(key, []).extend(value if isinstance(value, list) else [value])
+    return merged
 
 
 def _as_list(value):
@@ -1153,6 +1220,7 @@ class _Service:
 
     def __init__(self):
         self.models = {}                 # (folder, spec) -> (source signature, parts, joints or None)
+        self.explainers = {}             # (folder, spec) -> its explanation function or None (_explainer_of)
         self.folders = set()             # project folders imported from, for purging their modules
         self.procs = []
 
@@ -1240,7 +1308,7 @@ class _Service:
             return self.models[key][1], self.models[key][2], None
         t = time.monotonic()
         buf = io.StringIO()
-        joints = None
+        joints = explain = None
         try:
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
                 if spec.lower().endswith(MESH_SUFFIXES):
@@ -1252,7 +1320,7 @@ class _Service:
                         shape.label = Path(spec).stem
                     raw = [shape]
                 else:
-                    raw, joints = self._build(folder, spec, importlib)
+                    raw, joints, explain = self._build(folder, spec, importlib)
             parts = _parts(raw)
         except BaseException as e:
             out = buf.getvalue().strip()
@@ -1266,6 +1334,7 @@ class _Service:
                 if self.models[k][0] != sig:
                     del self.models[k]
         self.models[key] = (sig, parts, joints)
+        self.explainers[key] = explain
         return parts, joints, time.monotonic() - t
 
     def _build(self, folder, spec, importlib):
@@ -1280,7 +1349,8 @@ class _Service:
         os.chdir(folder)
         module = importlib.import_module(mod)
         obj = getattr(module, fn or "assembly_parts")
-        return (obj() if callable(obj) else obj), _joints_of(module, fn or "assembly_parts")
+        function = fn or "assembly_parts"
+        return (obj() if callable(obj) else obj), _joints_of(module, function), _explainer_of(module, function)
 
     # -- requests
     def handle(self, req):
@@ -1292,14 +1362,83 @@ class _Service:
                 self.procs = []
                 self.start()
                 break
+        if req.get("cmd") == "explain":
+            return self.explain(req)
         t0 = time.monotonic()
-        folder, notes, items, specs = req["cwd"], [], [], []
+        scene = self.scene(req)
+        if isinstance(scene, str):
+            return scene
+        items, mechanism, live_kw, objs, kw, section, notes, pose = scene
+        new_version = req.get("new_version") or False
+        path = _show_and_save(objs, kw, req.get("out"), req.get("live"), section, req.get("scene"),
+                              req.get("project"), new_version, live_kw)
+        where = f"tab {req.get('scene')!r}" + (f" of {req['project']}" if req.get("project") else "")
+        if new_version and req.get("live"):
+            if _viewer_has_versions():
+                where += ", a new version" + (f" {new_version!r}" if isinstance(new_version, str) else "")
+            else:
+                notes.append("--new-version: this venv's ocp_viewer has no tab versions; the scene replaced the tab's")
+        if mechanism.get("pose") is not None:
+            notes.append("pose " + (pose if isinstance(pose, str) else ",".join(f"{k}={v:g}" for k, v in pose.items())))
+        shown = [f"-> {path}" if path else None, f"live viewer :{req['live']}, {where}" if req.get("live") else None]
+        what = " + ".join(filter(None, shown)) or "nothing shown"
+        return f"{what} ({'; '.join([f'{time.monotonic() - t0:.1f} s'] + notes)})"
+
+    def explain(self, req):
+        """--watch, once: when the user left the live tab in another pose since `req["since"]`, its annotations
+        from the module's explanation at that pose (and the command line's), sent in place of the tab's.
+
+        Answers {"text", "time": the pose's time, "rebuilt": whether a .py file changed, so the scene is shown
+        again instead, "values": the joint values the user left the tab at, for that show, or None; "time" is then
+        that pose's}.
+        """
+        import ocp_viewer
+        port, project, scene_name = req["live"], req.get("project"), req.get("scene")
+        stale = any(self._stale(req["cwd"], spec) for spec in req["inputs"])
+        current = ocp_viewer.current_pose(project=project, scene=scene_name, port=port)
+        if stale:
+            values, at = (current["values"], current["time"]) if current is not None else (None, "start")
+            return {"text": "", "time": at, "rebuilt": True, "values": values}
+        if req.get("since") == "start":
+            # A pose the tab was left in before this show is not the one on screen now: the show put the joints
+            # back to --pose or as built.
+            return {"text": "", "time": current["time"] if current is not None else None, "rebuilt": False}
+        if current is None or current["time"] == req.get("since"):
+            return {"text": "", "time": req.get("since"), "rebuilt": False}
+        scene = self.scene(req, current)
+        _items, _mechanism, _live_kw, _objs, kw, _section, notes, _pose = scene
+        annotations = {key: kw[key] for key in ("dims", "labels", "highlight", "caption", "hud") if key in kw}
+        ocp_viewer.annotate(project=project, scene=scene_name, port=port, **annotations)
+        values = ",".join(f"{k}={v:g}" for k, v in current["values"].items())
+        choices = ",".join(f"{k}={v}" for k, v in current["choices"].items())
+        text = f"explained the pose {', '.join(filter(None, [values, choices])) or 'as built'}"
+        return {"text": text + (f" ({'; '.join(notes)})" if notes else ""), "time": current["time"],
+                "rebuilt": False}
+
+    def _stale(self, folder, spec):
+        """Whether input `spec`'s source changed since it was built (a module's .py files, or the file)."""
+        key = (folder, spec)
+        if key not in self.models:
+            return True
+        if spec.lower().endswith(FILE_SUFFIXES):
+            return os.stat(os.path.join(folder, spec)).st_mtime_ns != self.models[key][0]
+        return self._signature(folder) != self.models[key][0]
+
+    def scene(self, req, current=None):
+        """What `req` shows: (items, mechanism, live_kw, objs, kw, section, notes, pose), or --list's text.
+
+        current: the pose the user left the live tab in ({"values", "choices"}), to explain the scene at, in place
+        of the pose it is shown at.
+        """
+        folder, notes, items, specs, explainers = req["cwd"], [], [], [], []
         for spec in req["inputs"]:
             parts, joints, built = self.load(folder, spec)
             if built is not None:
                 notes.append(f"built {spec} in {built:.1f} s")
             items += parts
             specs.append(joints)
+            if self.explainers.get((folder, spec)) is not None:
+                explainers.append(self.explainers[(folder, spec)])
         joints = _merge_joints(specs)
         labels = [n for n, _, _ in items]
         if req.get("list"):
@@ -1351,25 +1490,21 @@ class _Service:
                 raise ValueError("--label x,y,z,SIDE: this venv's ocp_viewer cannot place labels; update the viewer "
                                  "(cad_viewer/install-cad-venv)")
             labels.append(ocp_viewer.Label(at, text, on=on, side=side) if on or side else (at, text))
+        explained = _explained(explainers, current or _built_pose(joints, pose)) if explainers else {}
+        if explained and not _viewer_has_on():
+            raise ValueError("assembly_explain: this venv's ocp_viewer cannot explain a pose; update the viewer "
+                             "(cad_viewer/install-cad-venv)")
+        caption = req.get("caption") if req.get("caption") is not None else explained.get("caption")
         objs, kw, section = _scene(items, view=req.get("view") or "iso-right", cut=req.get("cut"), focus=req.get("focus"),
-                          width=req.get("width"), center=req.get("center"), dims=dims, labels=labels,
-                          highlight=highlight, caption=req.get("caption"), framed=_posed(items, mechanism))
+                          width=req.get("width"), center=req.get("center"), dims=explained.get("dims", []) + dims,
+                          labels=explained.get("labels", []) + labels,
+                          highlight=explained.get("highlight", []) + highlight, caption=caption,
+                          framed=_posed(items, mechanism))
+        if explained.get("hud"):
+            kw["hud"] = _attached(explained["hud"], [n for n, _, _ in items])
         kw.update(_transparency(req.get("transparent"), [n for n, _, _ in items]))
         kw.update(mechanism)
-        new_version = req.get("new_version") or False
-        path = _show_and_save(objs, kw, req.get("out"), req.get("live"), section, req.get("scene"),
-                              req.get("project"), new_version, live_kw)
-        where = f"tab {req.get('scene')!r}" + (f" of {req['project']}" if req.get("project") else "")
-        if new_version and req.get("live"):
-            if _viewer_has_versions():
-                where += ", a new version" + (f" {new_version!r}" if isinstance(new_version, str) else "")
-            else:
-                notes.append("--new-version: this venv's ocp_viewer has no tab versions; the scene replaced the tab's")
-        if mechanism.get("pose") is not None:
-            notes.append("pose " + (pose if isinstance(pose, str) else ",".join(f"{k}={v:g}" for k, v in pose.items())))
-        shown = [f"-> {path}" if path else None, f"live viewer :{req['live']}, {where}" if req.get("live") else None]
-        what = " + ".join(filter(None, shown)) or "nothing shown"
-        return f"{what} ({'; '.join([f'{time.monotonic() - t0:.1f} s'] + notes)})"
+        return items, mechanism, live_kw, objs, kw, section, notes, pose
 
 
 def serve():
@@ -1418,7 +1553,8 @@ def serve():
                     conn.sendall(json.dumps({"restart": True}).encode())
                     break
                 try:
-                    resp = {"ok": True, "text": svc.handle(req)}
+                    answer = svc.handle(req)
+                    resp = {"ok": True, **(answer if isinstance(answer, dict) else {"text": answer})}
                 except Exception as e:  # report it to the caller, keep serving
                     import traceback
                     traceback.print_exc()
@@ -1811,6 +1947,7 @@ def main():
     ap.add_argument("--transparent", metavar="PAT")
     ap.add_argument("--pose")
     ap.add_argument("--poses", action="store_true")
+    ap.add_argument("--watch", action="store_true")
     # A bare --new-version or --transparent takes no value, so a module or file after it stays one: the value
     # comes only after a `=`, and the bare flag is read as an empty value, which means "unnamed" or "all parts".
     bare = {"--new-version", "--transparent"}
@@ -1842,6 +1979,10 @@ def main():
         sys.exit(0 if ok else 1)
     if a.tab and not a.live:
         ap.error("--tab names a live viewer tab: give --live too")
+    if a.watch and not a.live:
+        ap.error("--watch follows the user's live viewer tab: give --live too")
+    if a.watch and a.new_version is not None:
+        ap.error("--watch shows the scene again in place: leave out --new-version")
     if a.new_version is not None and not a.live:
         ap.error("--new-version keeps a version in a live viewer tab: give --live too")
     if not (a.out or a.list or a.live):
@@ -1871,6 +2012,31 @@ def main():
         # A new version is one more scene in the tab, which a link cannot rebuild: that tab's link stays plain.
         given = {name: getattr(a, name) for name in RECIPE_OPTIONS}
         print(_tab_link_line(viewer, recipe=None if a.new_version else _recipe(cwd, a.inputs, given)))
+    if a.watch:
+        try:
+            _watch(req, _find_python(cwd))
+        except KeyboardInterrupt:
+            pass
+
+
+def _watch(req, python, every_s=0.5):
+    """--watch: until interrupted, explain the live tab's pose whenever the user leaves it in another one, and show
+    the scene again when a .py file of the folder changes (the service's explain request)."""
+    print("watching the tab: move a joint in the Joints panel, or save a .py file (Ctrl+C ends)", flush=True)
+    since, said = "start", None
+    while True:
+        time.sleep(every_s)
+        resp = _request(dict(req, cmd="explain", since=since, out=None), python)
+        if resp.get("ok") and resp.get("rebuilt"):
+            # At the pose the user left the tab in: a show without one puts the joints back to --pose or as built.
+            since = resp["time"]                 # that pose is shown and explained; a later one is explained next
+            resp = _request(dict(req, out=None, pose=resp.get("values") or req.get("pose")), python)
+        elif resp.get("ok"):
+            since = resp["time"]
+        text = resp.get("text") or ""
+        if text and (resp.get("ok") or text != said):  # an error that stays is said once
+            print(text, flush=True)
+        said = text
 
 
 if __name__ == "__main__":

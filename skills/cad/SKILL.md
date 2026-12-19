@@ -102,6 +102,14 @@ override this skill where they conflict.
     `Dim(a, b, on=("head", None))` per end (None stays put), whose length is then measured where the ends are drawn:
     a gap that closes as a joint turns. Points are given as built; `--label x,y,z@PART:text` and
     `--dim x,y,z@PART:x,y,z` on the command line. Use it to explain a tab with sliders.
+  - Explanations that follow the sliders: a label's text may be a function of joints
+    (`Label(at, lambda pitch: f"{force(pitch):.0f} N")`), and `shot(..., hud=[Hud(figure, cursor="pitch")])`
+    pins a matplotlib plot to a corner of the view with a line at the joint's value (`cursor=("pitch", fn)` adds a
+    dot on the curve); `Hud(text=...)` for a longer note than the caption, `Hud(..., at=point, on="part")` to point
+    at the model. What a function of joints cannot give, the module computes per pose in `assembly_explain(pose)`
+    (see "explanations that follow the pose" in `ocpview.py`); `--live --watch` calls it again whenever the user lets
+    go of a joint and replaces the tab's annotations without resending the model (from a script of your own:
+    `ocp_viewer.annotate(project, scene, labels=...)`).
   - Dragging in the view: a part on two slides (x, then a height under it) follows the mouse in their plane when the
     height takes `drag_with="x"`. A joint whose parts should pull the slides that carry them instead of turning it
     (a motor flipped to either side of its wheel) takes `drag_as="height"`; it is then turned by its own handle.

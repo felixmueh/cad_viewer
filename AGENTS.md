@@ -25,7 +25,11 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   (branches `explain` until merged, spec and tickets in `.scratch/viewer-explain/`): `on=` attaches a label, a
   dimension end or a highlight to a part, which it then rides on (joints, explode), and a dimension on parts
   measures its length where its ends are drawn (ocp_viewer `annotations.py` `resolve_attachments`; three-cad-viewer
-  `src/scene/annotations.ts` `GroupFollower`).
+  `src/scene/annotations.ts` `GroupFollower`); labels place themselves beside the model, clear of the host's
+  panels (`Viewer.setAnnotationKeepOut`); `show(hud=[Hud(...)])` pins plots, pictures and notes to the view, a plot's
+  cursor following a joint; a label's text may be a function of joints (`Viewer.setAnnotationValues`); and
+  `ocp_viewer.annotate()` replaces a tab's annotations without its model (`Viewer.setAnnotations`; server
+  `annotations` command), which `ocpview.py --live --watch` uses to explain each pose (`assembly_explain(pose)`).
 - Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer);
   on a tab: Copy for agent, Copy name (ocp_viewer, `tab-strip.js`).
 - View cube in the view's corner, in place of the toolbar's preset view buttons (three-cad-viewer).

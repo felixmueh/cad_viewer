@@ -198,6 +198,42 @@ class PoseArgTest(unittest.TestCase):
         self.assertIn("pitch=x", r.stderr)
 
 
+class ExplainTest(unittest.TestCase):
+    """A module's explanation as a function of the pose (`assembly_explain(pose)`), at the pose it is shown at."""
+
+    def test_assembly_explain_goes_with_every_function_unless_one_has_its_own(self):
+        own = lambda pose: {}
+        module = types.SimpleNamespace(assembly_explain=print, assembly_reach_explain=own)
+        self.assertIs(ocpview._explainer_of(module, "assembly_parts"), print)
+        self.assertIs(ocpview._explainer_of(module, "assembly_reach"), own)
+        self.assertIs(ocpview._explainer_of(module, "assembly_low"), print)
+        self.assertIsNone(ocpview._explainer_of(types.SimpleNamespace(), "assembly_parts"))
+
+    @needs_choices
+    def test_the_pose_is_as_built_with_the_shown_pose_over_it(self):
+        joints = {"joints": [Joint("pitch", "arm", (0, 1, 0), (0, 0, 0), at=10, limits=(-60, 60)),
+                             Joint("yaw", "head", (0, 0, 1), (0, 0, 0), at=0, limits=(-90, 90))],
+                  "poses": [Pose("reach", pitch=50)], "pose_dependent": [],
+                  "choices": [Choice("head", ["short", "long"], at="short")]}
+        built = {"values": {"pitch": 10, "yaw": 0}, "choices": {"head": "short"}}
+        self.assertEqual(ocpview._built_pose(joints), built)
+        self.assertEqual(ocpview._built_pose(joints, "reach")["values"], {"pitch": 50, "yaw": 0})
+        self.assertEqual(ocpview._built_pose(joints, {"yaw": 30})["values"], {"pitch": 10, "yaw": 30})
+        self.assertEqual(ocpview._built_pose(joints, "saved in the tab"), built)
+        self.assertEqual(ocpview._built_pose(None), {"values": {}, "choices": {}})
+
+    def test_the_inputs_explanations_are_merged(self):
+        first = lambda pose: {"labels": [("at", f"pitch {pose['values']['pitch']}")], "caption": "one"}
+        second = lambda pose: {"labels": ("at", "two"), "dims": [("a", "b")], "caption": "two"}
+        merged = ocpview._explained([first, second], {"values": {"pitch": 5}, "choices": {}})
+        self.assertEqual(merged, {"labels": [("at", "pitch 5"), ("at", "two")], "dims": [("a", "b")],
+                                  "caption": "two"})
+
+    def test_another_key_is_an_error_naming_the_right_ones(self):
+        with self.assertRaisesRegex(ValueError, "labels, dims, highlight, caption, hud"):
+            ocpview._explained([lambda pose: {"label": []}], {"values": {}, "choices": {}})
+
+
 class JointsOfTest(unittest.TestCase):
     """Which function's joints ocpview takes: `<function>_joints()`, else `assembly_joints()`."""
 

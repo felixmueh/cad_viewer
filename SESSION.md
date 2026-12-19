@@ -109,3 +109,6 @@
 - A recipe link builds only a tab the viewer does not hold: a held tab is shown as it was, also when its files changed since (rebuilding a stale tab was left for later, 2026-12-19).
 - The scene options and the name patterns a recipe link may carry are written twice: ocp_viewer `server/recipes.py` (`OPTIONS`, `_NAME`, `_MODULE`) and `ocpview.py` (`RECIPE_OPTIONS`, `_RECIPE_NAME`, `_RECIPE_MODULE`); a scene option added to ocpview must be added to both, or its links lose it.
 - The copied-in renderer in the main `ocp_viewer` checkout (`ocp_viewer/server/static/js/three-cad-viewer.esm.js`) predates joints (no `getGroupPoses`), so the joints-panel tests fail against it; the build in `~/.cache/cad_viewer/ocp_viewer` has the current one.
+- ocpview's picture service after `./install-cad-venv` (2026-12-19): the service restarted itself on the changed `ocpview.py`, its page registered, but every picture failed with "the viewer wrote no screenshot" (`status()` stayed empty) until `ocpview.py --stop` and a fresh start. Not reproduced or explained.
+- Label leaders: `Label(leader=(dx, dy))` counts dy upwards on screen, dx to the right; neither the `show()` docstring nor the cad skill says so.
+- A follower by a function can sit above its leader in the joint tree (two part-less slides that carry the revolute joint they follow): it works, but no test covers it.

@@ -11,6 +11,9 @@
   ocpview.py lamp_vertical --live --new-version="thicker wall"   # keep the tab's model so far as an earlier version
   ocpview.py --open assembly.step                        # a file in a live viewer tab that reloads on change
   ocpview.py --stop-live                                 # stop the live viewer (every project's tabs)
+  ocpview.py gimbal --pose reach -o x.png                # the module's assembly_joints(), at its pose "reach"
+  ocpview.py gimbal --live --pose pitch=30,yaw=-20       # ... at these joint values
+  ocpview.py --poses                                     # the configurations the user saved in the tab, as JSON
 
 MODULE is imported from the current folder; FUNC (default assembly_parts) returns [(label, shape, color)],
 shapes, or one shape; a non-callable attribute works too. A 3MF or GLB shows each object as a part with its
@@ -30,6 +33,9 @@ A tab holds versions that the user steps through (`[` and `]`): --new-version ke
 earlier version and puts the new scene on top, named by --new-version=NAME if given (with the `=`: a bare
 --new-version takes no name); without it a scene replaces the newest version.
 Use it for a new iteration the user may want to compare with the last, not for every re-show while working.
+
+A module with moving parts declares its joints in assembly_joints() (see "joints and configurations" in this
+file): the live viewer then has sliders for them, the module's poses and the user's saved configurations.
 
 Views name where the CAMERA is: front (-y), back (+y), top (+z), bottom, right (+x), left, iso-right
 (+x -y +z, default), iso-left, iso-back-right, iso-back-left, iso-right-below, iso-left-below, or "dx,dy,dz".
@@ -53,6 +59,10 @@ Options:
   --new-version[=NAME]    with --live: keep the tab's scene so far as an earlier version, this one on top (max 10);
                           NAME only with the `=`, so a module or file after a bare --new-version stays one
   --open                  open the given files in live viewer tabs that reload on change (no picture)
+  --pose NAME|j=v,...     show the parts at a pose: one of the module's, one the user saved in the tab, or joint
+                          values (degrees, mm); the picture and the live view both
+  --poses                 print the configurations the user saved in this project's tab (--tab NAME: that tab)
+                          as JSON: [{"name", "values": {joint: value}, "note", "time"}]
 
 More than this (other annotations, any ocp_viewer.show option, shapes built in your own script): call
 shot() from Python, see its docstring:  sys.path.insert(0, "<this folder>"); from ocpview import shot
@@ -61,8 +71,10 @@ A face, edge or vertex from the viewer's right-click > Copy for agent: find(part
 import argparse, contextlib, fnmatch, json, math, os, socket, subprocess, sys, time
 from pathlib import Path
 
-PORT = 3941                      # the headless viewer this tool owns
-STATE = Path.home() / ".cache" / "ocpview"
+# The headless viewer this tool owns. OCPVIEW_PORT and OCPVIEW_LIVE_PORT (below) run a second, separate ocpview,
+# e.g. to try a viewer from a worktree end to end: its service, browser and state then live beside the usual ones.
+PORT = int(os.environ.get("OCPVIEW_PORT", 3941))
+STATE = Path.home() / ".cache" / ("ocpview" if PORT == 3941 else f"ocpview-{PORT}")
 CAD_VIEWER = Path(__file__).resolve().parents[3]                # the cad_viewer repo, at skills/cad/scripts/
 # The shared CAD venv (patched viewer, build123d), built by cad_viewer/install-cad-venv. A project's .venv
 # is a symlink to it; folders without a .venv (a fresh worktree, a loose STEP or mesh file) use it directly.
@@ -87,7 +99,7 @@ PALETTE = [(0.85, 0.65, 0.15), (0.25, 0.5, 0.85), (0.8, 0.3, 0.3), (0.3, 0.7, 0.
 
 def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None, center=None, dims=None,
          labels=None, highlight=None, caption=None, transparent=None, live=False, tab=None, new_version=False,
-         **show_options):
+         joints=None, poses=None, pose=None, pose_dependent=None, **show_options):
     """Show `parts` in the headless OCP CAD Viewer and save a PNG; return its path.
 
     Uses the same background service as the command line (started if needed), so a picture takes well
@@ -110,6 +122,11 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
     tab:        with live: the project's tab `tab` instead, to show several things side by side.
     new_version: with live: True or a name keeps what the tab showed so far as an earlier version, which the user
                 can step back to, and puts this scene on top; False (default) replaces the newest version.
+    joints, poses, pose_dependent: as ocp_viewer.show takes them (Joint, Pose, globs), or joints= the dict a module's
+                assembly_joints() returns. Globs match the labels as `focus` does. The joints describe `parts` as
+                given: each joint's `at` is its value there.
+    pose:       a pose's name (one of `poses`, or one the user saved in the live tab) or {joint: value}: the picture
+                and the live view show the parts there.
     show_options: any other ocp_viewer.show keyword; it overrides what shot() computed (camera, clip, ...).
     """
     viewer = _live_viewer(Path.cwd(), tab)
@@ -121,14 +138,29 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
     items = _parts(parts)
     if focus is not None and isinstance(focus, str):
         focus = [focus]
+    mechanism, live_kw = {}, {}
+    if isinstance(joints, dict):
+        joints, poses, pose_dependent = joints["joints"], joints.get("poses", poses), joints.get("pose_dependent",
+                                                                                                 pose_dependent)
+    if joints is not None:
+        if not _viewer_has_joints():
+            raise ValueError("joints=: this venv's ocp_viewer has no joints; update the viewer "
+                             "(cad_viewer/install-cad-venv)")
+        spec = {"joints": _as_list(joints), "poses": _as_list(poses), "pose_dependent": _as_list(pose_dependent)}
+        all_labels = [label for label, _, _ in items]
+        mechanism = _mechanism(spec, all_labels, all_labels, pose)
+        mechanism, live_kw = _resolve_saved_pose(mechanism, viewer["project"], viewer["scene"])
+    elif pose is not None or poses is not None or pose_dependent is not None:
+        raise ValueError("pose=, poses= and pose_dependent= need joints=")
     objs, kw, section = _scene(items, view=view, cut=cut, focus=focus, width=width, center=center, dims=dims,
-                               labels=labels, highlight=highlight, caption=caption)
+                               labels=labels, highlight=highlight, caption=caption, framed=_posed(items, mechanism))
     kw.update(_transparency(transparent, [label for label, _, _ in items]))
+    kw.update(mechanism)
     kw.update(show_options)
     if "clip_slider_0" in show_options:              # the caller's slider, in the viewer's own terms, wins
         section = None
     path = _show_and_save(objs, kw, out, viewer["port"] if live else None, section, viewer["scene"],
-                          viewer["project"], new_version)
+                          viewer["project"], new_version, live_kw)
     if live:
         print(_tab_link_line(viewer))
     return path
@@ -348,6 +380,206 @@ def _transparency(transparent, labels):
     return {"see_through": [_shown(name) for name in names]}
 
 
+# ------------------------------------------------------------------ joints and configurations
+#
+# A module with moving parts declares its joints once, in `assembly_joints()` beside `assembly_parts()`, and the
+# viewer lets the user move them, step through named poses and save their own (ocp_viewer's Joint and Pose,
+# `show(joints=, poses=, pose=, pose_dependent=)`). The convention:
+#
+#   def assembly_joints():
+#       return {"joints": [Joint(...), ...], "poses": [Pose(...), ...], "pose_dependent": ["cable*"]}
+#
+# "poses" and "pose_dependent" may be left out. The joints describe the parts as the function builds them: each
+# joint's `at` is its value in that geometry ("as built"). Every function of the module that builds its parts at
+# that pose (variants such as baseline and reach) shares `assembly_joints()`; a function that builds them at another
+# pose has its own `<function>_joints()`, which ocpview takes instead. One function per pose is what joints replace:
+# such a module keeps one as-built function and names the other poses.
+#
+# ocpview splits labelled Compounds into parts named `parent/child`, flat under the viewer's root, so a joint's globs
+# match ocpview's labels as --only and --transparent do (a label, or the first segment of a child's), and go to the
+# viewer as the matched parts' exact names.
+
+JOINTS_KEYS = ("joints", "poses", "pose_dependent")
+
+
+def _joints_of(module, function):
+    """The joints of `module` for the parts `function` builds: {"joints", "poses", "pose_dependent"} as lists, or None
+    when the module declares none (see the section comment for the convention)."""
+    names = ["assembly_joints"] if function == "assembly_parts" else [f"{function}_joints", "assembly_joints"]
+    name = next((n for n in names if callable(getattr(module, n, None))), None)
+    if name is None:
+        return None
+    spec = getattr(module, name)()
+    if not isinstance(spec, dict) or "joints" not in spec or set(spec) - set(JOINTS_KEYS):
+        raise ValueError(f"{name}() returns {{'joints': [Joint, ...], 'poses': [Pose, ...], 'pose_dependent': "
+                         f"[glob, ...]}} ('poses' and 'pose_dependent' optional), not {spec!r}")
+    return {key: _as_list(spec.get(key)) for key in JOINTS_KEYS}
+
+
+def _as_list(value):
+    """A list from None, one item (a glob, a Joint) or a list of them."""
+    return [] if value is None else list(value) if isinstance(value, (list, tuple)) else [value]
+
+
+def _merge_joints(specs):
+    """One joints spec from those of several inputs (None for none); show() refuses names that clash."""
+    specs = [s for s in specs if s]
+    return {key: [x for s in specs for x in s[key]] for key in JOINTS_KEYS} if specs else None
+
+
+def _pose_arg(text):
+    """--pose: a pose's name, or joint values `pitch=80,yaw=40` as {joint: degrees or mm}."""
+    if "=" not in text:
+        return text.strip()
+    values = {}
+    for item in filter(None, (i.strip() for i in text.split(","))):
+        joint, sep, value = item.partition("=")
+        try:
+            values[joint.strip()] = float(value)
+        except ValueError:
+            raise ValueError(f"--pose {text}: {item!r} is not joint=number") from None
+        if not sep or not joint.strip():
+            raise ValueError(f"--pose {text}: {item!r} is not joint=number")
+    return values
+
+
+def _exact(name):
+    """A part's name as a glob that matches only that name (show() reads joint parts as globs)."""
+    import re
+    return re.sub(r"([*?[])", r"[\1]", name)
+
+
+def _mechanism(spec, labels, shown, pose=None):
+    """The ocp_viewer.show keywords for joints `spec` (from _joints_of) on the parts `shown` of `labels`.
+
+    labels: every part's label the inputs built; shown: those left after --only/--hide. A glob that names none of
+    `labels` raises. A joint whose parts are all hidden is left out with its values in the poses, unless a shown
+    joint hangs on it (parent or follows): its motion would be missing from theirs, so that raises.
+    pose: None, a pose's name, or {joint: value}.
+    """
+    import dataclasses
+    hidden = set(labels) - set(shown)
+
+    def resolve(globs, what):
+        matched = [label for label in labels if _match(label, globs)]
+        for glob in globs:
+            if not any(_match(label, [glob]) for label in labels):
+                raise ValueError(f"{what}: no part is named {glob!r} (parts: {', '.join(labels)})")
+        return [_exact(_shown(label)) for label in matched if label not in hidden]
+
+    joints, dropped = [], set()
+    for joint in spec["joints"]:
+        if not dataclasses.is_dataclass(joint) or isinstance(joint, type):
+            raise ValueError(f"assembly_joints: joints are ocp_viewer.Joint(...), not {joint!r}")
+        parts = resolve([joint.parts] if isinstance(joint.parts, str) else list(joint.parts), f"joint {joint.name!r}")
+        if parts:
+            joints.append(dataclasses.replace(joint, parts=parts))
+        else:
+            dropped.add(joint.name)
+    for joint in joints:
+        leader = joint.follows[0] if joint.follows else None
+        for name in {joint.parent, leader} & dropped:
+            raise ValueError(f"--only/--hide hide every part of joint {name!r}, which joint {joint.name!r} hangs on; "
+                             "frame the parts with --focus instead")
+    if not joints:
+        return {}
+    from ocp_viewer import Pose
+    kw = {"joints": joints,
+          "poses": [Pose(p.name, p.note, **{j: v for j, v in p.values.items() if j not in dropped})
+                    for p in spec["poses"]]}
+    pose_dependent = resolve(spec["pose_dependent"], "pose_dependent") if spec["pose_dependent"] else []
+    if pose_dependent:
+        kw["pose_dependent"] = pose_dependent
+    if isinstance(pose, dict):
+        pose = {j: v for j, v in pose.items() if j not in dropped}
+    if pose is not None:
+        kw["pose"] = pose
+    return kw
+
+
+def _saved_values(name, saved, joints):
+    """The joint values of the configuration `name` the user saved (`saved`: ocp_viewer.saved_poses()), fitted to
+    `joints` as the page fits them: joints these parts lack are left out, followers too, values clamped to the
+    limits. None when no configuration has that name."""
+    found = next((p for p in saved if p["name"] == name), None)
+    if found is None:
+        return None
+    values = {}
+    for joint in joints:
+        if joint.name in found["values"] and not joint.follows:
+            lo, hi = joint.limits
+            values[joint.name] = min(max(float(found["values"][joint.name]), lo), hi)
+    return values
+
+
+def _resolve_saved_pose(kw, project, scene):
+    """(headless kw, live kw) for show keywords `kw` from _mechanism: a `pose` naming a configuration the user saved
+    in the live viewer's tab `scene` of `project` becomes its values for the headless viewer, which does not know
+    the tab; the live viewer resolves the name itself, so its configuration stays named there."""
+    pose = kw.get("pose")
+    if not isinstance(pose, str) or any(p.name == pose for p in kw.get("poses", [])):
+        return kw, {}
+    agents = [p.name for p in kw.get("poses", [])]
+    if not _listening(LIVE_PORT):
+        raise ValueError(f"--pose {pose!r} names none of the module's poses {agents}, and no live viewer is running "
+                         "to ask for the user's saved ones")
+    from ocp_viewer import saved_poses
+    try:
+        saved = saved_poses(project=project, scene=scene, port=LIVE_PORT)
+    except RuntimeError:
+        saved = []                                   # the tab does not exist (yet): nothing saved in it
+    values = _saved_values(pose, saved, kw["joints"])
+    if values is None:
+        raise ValueError(f"--pose {pose!r} names no pose: the module's are {agents}, the ones saved in tab "
+                         f"{scene!r} {[p['name'] for p in saved]}")
+    return dict(kw, pose=values), {"pose": pose}
+
+
+def _posed(items, kw):
+    """The shapes of `items` where the page draws them at the pose in show keywords `kw` (from _mechanism, a saved
+    name already resolved to values), for framing the picture only: the viewer gets the as-built shapes and poses
+    them itself. A part far from where it was built (an arm raised) would otherwise leave the picture.
+
+    The page's placement rule: a part on joint j with chain root ... j is moved by M_j first, then by each parent's
+    motion, every axis as built; a joint's motion turns by `value - at` degrees about its axis through its origin,
+    or shifts by `value - at` mm along it. A configuration is a whole pose: joints it leaves out are at `at`.
+    """
+    import fnmatch
+    from build123d import Axis, Vector
+    pose = kw.get("pose")
+    if pose is None:
+        return [shape for _, shape, _ in items]
+    values = pose if isinstance(pose, dict) else next(p.values for p in kw["poses"] if p.name == pose)
+    joints = {j.name: j for j in kw["joints"]}
+
+    def value(joint):
+        if joint.follows:
+            leader = joints[joint.follows[0]]
+            v = joint.at + joint.follows[1] * (value(leader) - leader.at)
+        else:
+            v = values.get(joint.name, joint.at)
+        return min(max(v, joint.limits[0]), joint.limits[1])
+
+    posed = []
+    for label, shape, _ in items:
+        joint = next((j for j in kw["joints"] if any(fnmatch.fnmatchcase(_shown(label), p) for p in j.parts)), None)
+        while joint is not None:
+            offset = value(joint) - joint.at
+            if offset:
+                axis = Vector(*joint.axis).normalized()
+                shape = (shape.translate(axis * offset) if joint.kind == "prismatic" else
+                         shape.rotate(Axis(tuple(joint.origin), tuple(axis)), offset))
+            joint = joints.get(joint.parent)
+        posed.append(shape)
+    return posed
+
+
+def _viewer_has_joints():
+    """Whether this venv's ocp_viewer takes joints (`show(joints=)`, ocp_viewer.Joint)."""
+    import inspect, ocp_viewer
+    return "joints" in inspect.signature(ocp_viewer.show).parameters
+
+
 def _points(annotations):
     """The 3D points of dims or labels, as tuples or Dim/Label objects."""
     pts = []
@@ -365,10 +597,12 @@ _aspect = [1584 / 853]           # canvas width / height, updated from each scre
 
 
 def _scene(items, view="iso-right", cut=None, focus=None, width=None, center=None, dims=None, labels=None,
-           highlight=None, caption=None):
+           highlight=None, caption=None, framed=None):
     """The objects, the ocp_viewer.show keywords and the section plane (or None) for one picture.
 
     The section plane is (normal, point) in model coordinates; _show_and_save turns it into the viewer's clip slider.
+    framed: the shapes of `items` where the picture shows them (posed, _posed), to fit the picture to; default the
+    shapes themselves. The camera's distance stays the viewer's own, from the shapes as sent.
     """
     if not items:
         raise ValueError("nothing to show (no parts left after --only/--hide?)")
@@ -378,7 +612,8 @@ def _scene(items, view="iso-right", cut=None, focus=None, width=None, center=Non
     mid = [(a + b) / 2 for a, b in zip(lo, hi)]
     # three-cad-viewer's orthographic frustum at zoom 1 is 2R high, R = max(bounding sphere, |bbox centre|)
     R = max(math.dist(lo, hi) / 2, math.sqrt(_dot(mid, mid)), 1e-3)
-    fshapes = [s for n, s, _ in items if _match(n, focus)] if focus else shapes
+    framed = shapes if framed is None else framed
+    fshapes = [f for (n, _, _), f in zip(items, framed) if _match(n, focus)] if focus else framed
     if not fshapes:
         raise ValueError(f"--focus {','.join(focus)} matches no part")
     flo, fhi = _box(fshapes)
@@ -453,11 +688,14 @@ def _section_slider(section):
         del viewer._tessellate
 
 
-def _show_and_save(objs, kw, out, live_port, section=None, scene=None, project=None, new_version=False):
+def _show_and_save(objs, kw, out, live_port, section=None, scene=None, project=None, new_version=False,
+                   live_kw=None):
     """Show on the headless viewer, save the PNG, and show on the live viewer on `live_port` if one is given,
     in its tab `scene` of `project`, as a new version of that tab if `new_version` (True or its name) says so.
 
     section: (normal, point) of a clip plane in model coordinates, kept side where the normal points; or None.
+    live_kw: show keywords for the live viewer only, over `kw` (a saved configuration's name, _resolve_saved_pose).
+    The screenshot shows the model at the `pose` in `kw`: the page holds the screenshot until it has posed it.
     """
     import fcntl, io
     import ocp_viewer
@@ -489,7 +727,8 @@ def _show_and_save(objs, kw, out, live_port, section=None, scene=None, project=N
             if "project" in inspect.signature(ocp_viewer.show).parameters:
                 # Versions only in the live viewer: the headless one's tabs are nobody's to step through.
                 versions = {"new_version": new_version} if new_version and _viewer_has_versions() else {}
-                ocp_viewer.show(*objs, port=live_port, scene=scene, project=project, **versions, **kw)
+                ocp_viewer.show(*objs, port=live_port, scene=scene, project=project, **versions,
+                                **dict(kw, **(live_kw or {})))
             else:
                 # TODO: drop once every venv ocpview runs in has the fork with show(project=) (2026-12-13).
                 # An older viewer has no projects: the project goes into the tab's name, as before.
@@ -779,7 +1018,7 @@ class _Service:
     """Runs in the project's venv: owns the headless viewer, the browser and the built parts."""
 
     def __init__(self):
-        self.models = {}                 # (folder, spec) -> (source signature, parts)
+        self.models = {}                 # (folder, spec) -> (source signature, parts, joints or None)
         self.folders = set()             # project folders imported from, for purging their modules
         self.procs = []
 
@@ -853,7 +1092,8 @@ class _Service:
         return sorted(sig)
 
     def load(self, folder, spec):
-        """(parts, seconds spent building or None when cached) for one input."""
+        """(parts, joints, seconds spent building or None when cached) for one input; joints as _joints_of gives
+        them, None for a file or a module without any."""
         import importlib, io
         is_file = spec.lower().endswith(FILE_SUFFIXES)
         if is_file:
@@ -863,9 +1103,10 @@ class _Service:
             sig = self._signature(folder)
         key = (folder, spec)
         if key in self.models and self.models[key][0] == sig:
-            return self.models[key][1], None
+            return self.models[key][1], self.models[key][2], None
         t = time.monotonic()
         buf = io.StringIO()
+        joints = None
         try:
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
                 if spec.lower().endswith(MESH_SUFFIXES):
@@ -877,18 +1118,21 @@ class _Service:
                         shape.label = Path(spec).stem
                     raw = [shape]
                 else:
-                    raw = self._build(folder, spec, importlib)
+                    raw, joints = self._build(folder, spec, importlib)
             parts = _parts(raw)
         except BaseException as e:
             out = buf.getvalue().strip()
-            raise RuntimeError(f"building {spec} failed: {type(e).__name__}: {e}"
+            hint = ""
+            if isinstance(e, ImportError) and "ocp_viewer" in str(e):
+                hint = " (this venv's ocp_viewer may predate it: update the viewer, cad_viewer/install-cad-venv)"
+            raise RuntimeError(f"building {spec} failed: {type(e).__name__}: {e}{hint}"
                                + (f"\n--- its output (last lines) ---\n{out[-3000:]}" if out else "")) from e
         if not is_file:                                  # parts from older code of this folder are stale
             for k in [k for k in self.models if k[0] == folder and not k[1].lower().endswith(FILE_SUFFIXES)]:
                 if self.models[k][0] != sig:
                     del self.models[k]
-        self.models[key] = (sig, parts)
-        return parts, time.monotonic() - t
+        self.models[key] = (sig, parts, joints)
+        return parts, joints, time.monotonic() - t
 
     def _build(self, folder, spec, importlib):
         mod, _, fn = spec.partition(":")
@@ -900,8 +1144,9 @@ class _Service:
                 del sys.modules[name]
         sys.path[:] = [folder] + [p for p in sys.path if p not in self.folders]
         os.chdir(folder)
-        obj = getattr(importlib.import_module(mod), fn or "assembly_parts")
-        return obj() if callable(obj) else obj
+        module = importlib.import_module(mod)
+        obj = getattr(module, fn or "assembly_parts")
+        return (obj() if callable(obj) else obj), _joints_of(module, fn or "assembly_parts")
 
     # -- requests
     def handle(self, req):
@@ -914,21 +1159,43 @@ class _Service:
                 self.start()
                 break
         t0 = time.monotonic()
-        folder, notes, items = req["cwd"], [], []
+        folder, notes, items, specs = req["cwd"], [], [], []
         for spec in req["inputs"]:
-            parts, built = self.load(folder, spec)
+            parts, joints, built = self.load(folder, spec)
             if built is not None:
                 notes.append(f"built {spec} in {built:.1f} s")
             items += parts
+            specs.append(joints)
+        joints = _merge_joints(specs)
+        labels = [n for n, _, _ in items]
         if req.get("list"):
             lines = []
             for n, s, _ in items:
                 b = s.bounding_box()
                 lines.append(f"{n:28s} " + "  ".join(f"{a} {lo:8.2f} .. {hi:8.2f}" for a, lo, hi in
                                                      zip("xyz", b.min, b.max)))
+            for j in (joints or {}).get("joints", []):
+                globs = [j.parts] if isinstance(j.parts, str) else list(j.parts)
+                how = f"follows {j.follows[0]} x{j.follows[1]:g}" if j.follows else f"limits {j.limits[0]:g}..{j.limits[1]:g}"
+                lines.append(f"joint {j.name} ({j.kind}" + (f", under {j.parent}" if j.parent else "")
+                             + f"): at {j.at:g}, {how}; parts {', '.join(l for l in labels if _match(l, globs))}")
+            for p in (joints or {}).get("poses", []):
+                lines.append(f"pose {p.name}: " + " ".join(f"{k}={v:g}" for k, v in p.values.items()))
             return "\n".join(lines + notes)
         only, hide = req.get("only") or [], req.get("hide") or []
         items = [p for p in items if (not only or _match(p[0], only)) and not _match(p[0], hide)]
+        pose = req.get("pose")
+        if pose is not None and joints is None:
+            raise ValueError(f"--pose: {', '.join(req['inputs'])} declares no joints (assembly_joints())")
+        mechanism, live_kw = {}, {}
+        if joints and not _viewer_has_joints():
+            if pose is not None:
+                raise ValueError("--pose: this venv's ocp_viewer has no joints; update the viewer "
+                                 "(cad_viewer/install-cad-venv)")
+            notes.append("this venv's ocp_viewer has no joints: shown as built, without them")
+        elif joints:
+            mechanism = _mechanism(joints, labels, [n for n, _, _ in items], pose)
+            mechanism, live_kw = _resolve_saved_pose(mechanism, req.get("project"), req.get("scene"))
         highlight = []
         for h in req.get("holes") or []:
             from build123d import GeomType
@@ -945,17 +1212,20 @@ class _Service:
         labels = [(_vec(l.split(":")[0]), l.split(":", 1)[1]) for l in req.get("label") or []]
         objs, kw, section = _scene(items, view=req.get("view") or "iso-right", cut=req.get("cut"), focus=req.get("focus"),
                           width=req.get("width"), center=req.get("center"), dims=dims, labels=labels,
-                          highlight=highlight, caption=req.get("caption"))
+                          highlight=highlight, caption=req.get("caption"), framed=_posed(items, mechanism))
         kw.update(_transparency(req.get("transparent"), [n for n, _, _ in items]))
+        kw.update(mechanism)
         new_version = req.get("new_version") or False
         path = _show_and_save(objs, kw, req.get("out"), req.get("live"), section, req.get("scene"),
-                              req.get("project"), new_version)
+                              req.get("project"), new_version, live_kw)
         where = f"tab {req.get('scene')!r}" + (f" of {req['project']}" if req.get("project") else "")
         if new_version and req.get("live"):
             if _viewer_has_versions():
                 where += ", a new version" + (f" {new_version!r}" if isinstance(new_version, str) else "")
             else:
                 notes.append("--new-version: this venv's ocp_viewer has no tab versions; the scene replaced the tab's")
+        if mechanism.get("pose") is not None:
+            notes.append("pose " + (pose if isinstance(pose, str) else ",".join(f"{k}={v:g}" for k, v in pose.items())))
         shown = [f"-> {path}" if path else None, f"live viewer :{req['live']}, {where}" if req.get("live") else None]
         what = " + ".join(filter(None, shown)) or "nothing shown"
         return f"{what} ({'; '.join([f'{time.monotonic() - t0:.1f} s'] + notes)})"
@@ -978,6 +1248,10 @@ def serve():
         srv.settimeout(min(IDLE_S, 60))
         last_request = time.time()
         own_venv = os.path.realpath(sys.prefix)
+        # A request from a newer ocpview.py may carry keys this service's code does not know (new_version, pose),
+        # which it would silently ignore: a request from another version of the file restarts it, as another venv
+        # does.
+        own_script = _script_stamp()
         print(f"ocpview service ready, python {sys.executable}", flush=True)
         while True:
             try:
@@ -998,7 +1272,8 @@ def serve():
                 if req.get("cmd") == "stop":
                     conn.sendall(json.dumps({"ok": True, "text": "stopped"}).encode())
                     break
-                if req.get("python") and _venv(req["python"]) != own_venv and req.get("cmd") != "ping":
+                if req.get("cmd") != "ping" and ((req.get("python") and _venv(req["python"]) != own_venv)
+                                                 or req.get("script", own_script) != own_script):
                     conn.sendall(json.dumps({"restart": True}).encode())
                     break
                 try:
@@ -1013,6 +1288,12 @@ def serve():
         srv.close()
         SOCK.unlink(missing_ok=True)
         svc.stop()
+
+
+def _script_stamp():
+    """This ocpview.py's version, as the service compares it: its path and modification time."""
+    me = Path(__file__).resolve()
+    return f"{me}@{me.stat().st_mtime_ns}"
 
 
 def _venv(python):
@@ -1036,7 +1317,7 @@ def _venv(python):
 # idle stop, since the user's tabs and camera live in it. A viewer already listening on the port (one the user started by
 # hand) counts as running and is left alone.
 
-LIVE_PORT = 3940
+LIVE_PORT = int(os.environ.get("OCPVIEW_LIVE_PORT", 3940))
 LIVE_TITLE = "CAD"
 
 
@@ -1212,6 +1493,28 @@ def _prune_viewer_registry():
 
 # ------------------------------------------------------------------ the command line (any python3)
 
+def _print_saved_poses(cwd, tab=None):
+    """--poses: print the configurations the user saved in the live viewer tab for `cwd` (and `tab`) as JSON, a list
+    of {"name", "values", "note", "time"}; the exit status. Asked from the project's python, which has ocp_viewer
+    (this one may not)."""
+    if not _listening(LIVE_PORT):
+        print(f"ocpview: --poses: no live viewer on port {LIVE_PORT}", file=sys.stderr)
+        return 1
+    project, scene = _live_tab(cwd, tab)
+    ask = ("import json, sys\n"
+           "try:\n"
+           "    from ocp_viewer import saved_poses\n"
+           "except ImportError:\n"
+           "    sys.exit('ocpview: --poses: this venv\\'s ocp_viewer has no saved configurations; update the viewer "
+           "(cad_viewer/install-cad-venv)')\n"
+           "project, scene, port = json.loads(sys.argv[1])\n"
+           "try:\n"
+           "    print(json.dumps(saved_poses(project=project, scene=scene, port=port), indent=1))\n"
+           "except RuntimeError as e:\n"
+           "    sys.exit(f'ocpview: --poses: {e}')\n")
+    return subprocess.run([_find_python(cwd), "-c", ask, json.dumps([project, scene, LIVE_PORT])]).returncode
+
+
 def _find_python(cwd):
     if os.environ.get("OCPVIEW_PYTHON"):
         return os.environ["OCPVIEW_PYTHON"]
@@ -1240,7 +1543,7 @@ def _send(req, timeout):
 
 def _request(req, python, timeout=900):
     """Send a request to the service, starting it (in `python`'s venv) when none is running."""
-    req = dict(req, python=python)
+    req = dict(req, python=python, script=_script_stamp())
     for _ in range(2):
         try:
             resp = _send(req, timeout)
@@ -1292,6 +1595,8 @@ def main():
     ap.add_argument("--new-version", metavar="NAME")
     ap.add_argument("--open", action="store_true")
     ap.add_argument("--transparent", metavar="PAT")
+    ap.add_argument("--pose")
+    ap.add_argument("--poses", action="store_true")
     # A bare --new-version or --transparent takes no value, so a module or file after it stays one: the value
     # comes only after a `=`, and the bare flag is read as an empty value, which means "unnamed" or "all parts".
     bare = {"--new-version", "--transparent"}
@@ -1309,6 +1614,12 @@ def main():
     cwd = Path.cwd()
     if a.stop_live:
         return print(_stop_live_viewer())
+    if a.poses:
+        sys.exit(_print_saved_poses(cwd, a.tab))
+    try:
+        pose = _pose_arg(a.pose) if a.pose is not None else None
+    except ValueError as e:
+        ap.error(str(e))
     if not a.inputs:
         ap.error("give a MODULE[:FUNC] or a file (STEP, STL, 3MF, GLB)")
     if a.open:
@@ -1334,7 +1645,7 @@ def main():
                list=a.list, view=a.view, focus=pats(a.focus), width=a.width, center=a.center, cut=a.cut,
                only=pats(a.only), hide=pats(a.hide), dim=a.dim, label=a.label, holes=a.holes,
                caption=a.caption, live=viewer["port"] if a.live else None, scene=viewer["scene"],
-               project=viewer["project"], new_version=a.new_version, transparent=transparent)
+               project=viewer["project"], new_version=a.new_version, transparent=transparent, pose=pose)
     try:
         resp = _request(req, _find_python(cwd))
     except RuntimeError as e:

@@ -1,10 +1,24 @@
 """Tests of ocpview's pure parts; the rest needs a viewer and a browser.
 
   python3 -B -m unittest discover -s .agentic/skills/cad/scripts      # from the home repo
+
+Run with the CAD venv's python (build123d). The joints tests need an ocp_viewer with joints (ocp_viewer.Joint) and
+skip without one.
 """
+import subprocess
+import sys
+import types
 import unittest
+from pathlib import Path
 
 import ocpview
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+try:
+    from ocp_viewer import Joint, Pose
+except ImportError:
+    Joint = Pose = None
+needs_joints = unittest.skipIf(Joint is None, "this venv's ocp_viewer has no joints")
 
 
 class TabLinkTest(unittest.TestCase):
@@ -60,6 +74,160 @@ class ShownNameTest(unittest.TestCase):
         line = "[lamp] /Group/bearing_L\u22151 face#0 Plane centre=(0,0,1) normal=(0,0,1) area=4"
         face = ocpview.find([("bearing_L", bearing, None)], line)
         self.assertAlmostEqual(face.area, 4.0, places=3)
+
+
+class PoseArgTest(unittest.TestCase):
+    def test_a_word_is_a_pose_s_name(self):
+        self.assertEqual(ocpview._pose_arg("too close"), "too close")
+
+    def test_joint_values_are_numbers_by_joint(self):
+        self.assertEqual(ocpview._pose_arg("pitch=80, yaw=-12.5"), {"pitch": 80.0, "yaw": -12.5})
+
+    def test_a_value_that_is_no_number_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "yaw=up"):
+            ocpview._pose_arg("pitch=80,yaw=up")
+
+    def test_the_command_line_refuses_it_before_building_anything(self):
+        r = subprocess.run([sys.executable, ocpview.__file__, "nonexistent_module", "--pose", "pitch=x", "-o", "x.png"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("pitch=x", r.stderr)
+
+
+class JointsOfTest(unittest.TestCase):
+    """Which function's joints ocpview takes: `<function>_joints()`, else `assembly_joints()`."""
+
+    SPEC = {"joints": ["j"], "poses": ["p"], "pose_dependent": "cable*"}
+
+    def test_assembly_joints_goes_with_every_function(self):
+        module = types.SimpleNamespace(assembly_joints=lambda: self.SPEC)
+        for function in ("assembly_parts", "assembly_reach"):
+            self.assertEqual(ocpview._joints_of(module, function),
+                             {"joints": ["j"], "poses": ["p"], "pose_dependent": ["cable*"]})
+
+    def test_a_function_built_at_another_pose_has_joints_of_its_own(self):
+        module = types.SimpleNamespace(assembly_joints=lambda: self.SPEC,
+                                       assembly_uplight_joints=lambda: {"joints": ["up"]})
+        self.assertEqual(ocpview._joints_of(module, "assembly_uplight"),
+                         {"joints": ["up"], "poses": [], "pose_dependent": []})
+        self.assertEqual(ocpview._joints_of(module, "assembly_parts")["joints"], ["j"])
+
+    def test_a_module_without_joints_has_none(self):
+        self.assertIsNone(ocpview._joints_of(types.SimpleNamespace(), "assembly_parts"))
+
+    def test_another_return_shape_is_an_error_naming_the_right_one(self):
+        module = types.SimpleNamespace(assembly_joints=lambda: ["j"])
+        with self.assertRaisesRegex(ValueError, "'joints': \\[Joint"):
+            ocpview._joints_of(module, "assembly_parts")
+
+
+@needs_joints
+class MechanismTest(unittest.TestCase):
+    """The joints of a module, on ocpview's flat part names."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(EXAMPLES))
+        import gimbal
+        cls.spec = ocpview._joints_of(gimbal, "assembly_parts")
+        cls.labels = [label for label, _, _ in ocpview._parts(gimbal.assembly_parts())]
+
+    def test_a_compound_s_label_takes_its_children_by_their_shown_names(self):
+        kw = ocpview._mechanism(self.spec, self.labels, self.labels, "reach")
+        self.assertEqual({j.name: j.parts for j in kw["joints"]},
+                         {"pitch": ["pitch arm\u2215beam", "pitch arm\u2215hub"],
+                          "yaw": ["head\u2215neck", "head\u2215lamp"], "idler": ["idler\u2215disc", "idler\u2215tab"]})
+        self.assertEqual(kw["pose_dependent"], ["cable"])
+        self.assertEqual(kw["pose"], "reach")
+        self.assertEqual([p.name for p in kw["poses"]], ["reach", "stowed", "low"])
+
+    def test_show_accepts_what_it_makes(self):
+        from ocp_viewer.mechanism import check_mechanism
+        kw = ocpview._mechanism(self.spec, self.labels, self.labels, {"pitch": 30, "yaw": -20})
+        check_mechanism(kw["joints"], kw["poses"], kw["pose"], kw["pose_dependent"])
+
+    def test_a_glob_that_names_no_part_is_an_error(self):
+        spec = dict(self.spec, joints=[Joint("arm", parts=["pitch arn"], axis=(0, 1, 0), origin=(0, 0, 0), at=0,
+                                             limits=(-1, 1))])
+        with self.assertRaisesRegex(ValueError, "pitch arn"):
+            ocpview._mechanism(spec, self.labels, self.labels)
+
+    def test_a_joint_whose_parts_are_hidden_is_left_out_with_its_pose_values(self):
+        shown = [label for label in self.labels if not label.startswith("idler")]
+        spec = dict(self.spec)
+        joints = [j for j in self.spec["joints"] if j.name != "idler"]
+        spec["joints"] = joints + [Joint("spin", parts=["idler"], axis=(0, 1, 0), origin=(0, 0, 50), at=0,
+                                         limits=(-90, 90))]
+        spec["poses"] = [Pose("p", pitch=10, spin=45)]
+        kw = ocpview._mechanism(spec, self.labels, shown, {"pitch": 5, "spin": 20})
+        self.assertEqual([j.name for j in kw["joints"]], ["pitch", "yaw"])
+        self.assertEqual(kw["poses"][0].values, {"pitch": 10})
+        self.assertEqual(kw["pose"], {"pitch": 5})
+
+    def test_hiding_the_parts_a_shown_joint_hangs_on_is_an_error(self):
+        shown = [label for label in self.labels if not label.startswith("pitch arm")]
+        with self.assertRaisesRegex(ValueError, "'pitch'.*'yaw'.*--focus"):
+            ocpview._mechanism(self.spec, self.labels, shown)
+
+    def test_a_hidden_pose_dependent_part_is_left_out(self):
+        shown = [label for label in self.labels if label != "cable"]
+        self.assertNotIn("pose_dependent", ocpview._mechanism(self.spec, self.labels, shown))
+
+    def test_a_name_with_glob_characters_names_only_its_part(self):
+        labels = ["bolt [M3]", "bolt M"]
+        spec = {"joints": [Joint("turn", parts=["bolt ?M3?"], axis=(0, 0, 1), origin=(0, 0, 0), at=0,
+                                 limits=(-1, 1))], "poses": [], "pose_dependent": []}
+        parts = ocpview._mechanism(spec, labels, labels)["joints"][0].parts
+        self.assertEqual(parts, ["bolt [[]M3]"])
+        import fnmatch
+        self.assertEqual([n for n in labels if fnmatch.fnmatchcase(n, parts[0])], ["bolt [M3]"])
+
+    def test_a_picture_is_framed_on_the_parts_where_the_page_draws_them(self):
+        import dataclasses
+        items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
+        pitch, *others = self.spec["joints"]
+        spec = dict(self.spec, joints=[dataclasses.replace(pitch, limits=(-90, 90)), *others])
+        kw = ocpview._mechanism(spec, self.labels, self.labels, {"pitch": -90, "yaw": 90})
+        posed = dict(zip(self.labels, ocpview._posed(items, kw)))
+        beam, lamp, tab = (posed[n].bounding_box() for n in ("pitch arm/beam", "head/lamp", "idler/tab"))
+        # The arm straight up: -90 about +y lifts its tip (x 62) above the pitch axis (z 90)
+        self.assertAlmostEqual(beam.max.Z, 90 + 62, places=3)
+        # The lamp (x 47..87, y -9..9, z 57.5..69.5) turns 90 about the yaw axis x=55 first (x 46..64,
+        # y -8..32), then rides up with the arm: x = 90 - z, z = 90 + x
+        self.assertAlmostEqual(lamp.min.X, 90 - 69.5, places=3)
+        self.assertAlmostEqual(lamp.max.Y, 32, places=3)
+        self.assertAlmostEqual(lamp.max.Z, 90 + 64, places=3)
+        # The idler follows -2:1, so 180 degrees about z=50: its tab (z 58..66) points down
+        self.assertAlmostEqual(tab.min.Z, 50 - 16, places=3)
+        self.assertIs(posed["base plate"], items[0][1])
+
+    def test_without_a_pose_the_parts_are_framed_as_built(self):
+        items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
+        kw = ocpview._mechanism(self.spec, self.labels, self.labels)
+        self.assertEqual(ocpview._posed(items, kw), [shape for _, shape, _ in items])
+
+
+@needs_joints
+class SavedPoseTest(unittest.TestCase):
+    """A configuration the user saved, as the headless viewer gets it (it does not know the live tab's)."""
+
+    SAVED = [{"name": "too close", "values": {"pitch": 75, "idler": 3, "old joint": 5}, "note": None, "time": 0}]
+
+    def setUp(self):
+        self.JOINTS = [Joint("pitch", parts=["arm"], axis=(0, 1, 0), origin=(0, 0, 0), at=0, limits=(-40, 60)),
+                       Joint("idler", parts=["idler"], axis=(0, 1, 0), origin=(0, 0, 0), at=0, limits=(-90, 90),
+                             follows=("pitch", -2))]
+
+    def test_values_fit_the_joints_as_the_page_fits_them(self):
+        self.assertEqual(ocpview._saved_values("too close", self.SAVED, self.JOINTS), {"pitch": 60})
+
+    def test_an_unknown_name_has_no_values(self):
+        self.assertIsNone(ocpview._saved_values("far", self.SAVED, self.JOINTS))
+
+    def test_an_agent_s_pose_and_joint_values_need_no_viewer(self):
+        for pose in ("task", {"pitch": 10}):
+            kw = {"joints": self.JOINTS, "poses": [Pose("task", pitch=20)], "pose": pose}
+            self.assertEqual(ocpview._resolve_saved_pose(kw, "lamp", "main"), (kw, {}))
 
 
 if __name__ == "__main__":

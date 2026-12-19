@@ -71,10 +71,25 @@ override this skill where they conflict.
     cannot undo; these start as their right-click > "Make transparent" leaves them, so they can switch them back.
   - Anything the line can't say (shapes from your own script, any `ocp_viewer.show` option): `shot()` in
     `scripts/ocpview.py`; read its docstring.
+- **Moving parts: joints, not a function per pose.** An assembly with moving parts builds its parts in one pose (as
+  built) and declares the motion in `assembly_joints()` beside `assembly_parts()`, returning `{"joints": [Joint],
+  "poses": [Pose], "pose_dependent": [globs]}` (`from ocp_viewer import Joint, Pose`; template: `examples/gimbal.py`).
+  ocpview passes them to the viewer, where the user moves the joints, sees collisions and steps through the poses.
+  - Each joint's `at` is its value in the built geometry; axes and origins are model coordinates as built; parts are
+    globs on labels, as for `--only`. A function that builds the parts at another pose needs its own
+    `<function>_joints()`. `--list` prints the joints and poses.
+  - Limits: keep your range sweep (the interference check at each step) and report what it finds as `limits`, with
+    `limit_notes` naming what stops each end. The viewer displays them; it does not search for them.
+  - `poses`: the configurations worth reviewing (rest, working pose, each extreme), named, with a `note`.
+  - `pose_dependent`: parts right only as built (cables, springs, belts); the viewer ghosts them in other poses and
+    leaves them out of its collision check.
+  - Pictures at a pose: `--pose NAME` or `--pose pitch=80,yaw=40` (`shot(..., joints=, pose=)`).
+  - The user saves configurations in the viewer: `--poses` prints the tab's as JSON, and `--pose NAME` shows one.
 - **A pasted viewer line** (the user's right-click > Copy for agent: `[project] /Group/slider face#246 Cylinder centre=…
   | click=… | view: --view … --cut …`) names a part, face, edge or vertex: get the build123d object with
   `find(parts, line)` from `scripts/ocpview.py` (by index while the model is unchanged, else by the signature). Its
-  `view:` part is ocpview options for the same picture.
+  `view:` part is ocpview options for the same picture; a `pose:` part (the joint values it was posed at) goes to
+  `--pose`. The signature is the as-built part's, the click point where it was drawn.
 
 ## Hardware lists
 - In build123d, look in [bd_warehouse](https://bd-warehouse.readthedocs.io/en/latest/) first for standard hardware.

@@ -169,6 +169,60 @@ class MechanismTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "'pitch'.*'yaw'.*--focus"):
             ocpview._mechanism(self.spec, self.labels, shown)
 
+    def _two_way_idler(self):
+        """The gimbal with its idler sliding two ways: "along" has no part of its own, "across" hangs on it."""
+        joints = [j for j in self.spec["joints"] if j.name != "idler"]
+        joints += [Joint("along", parts=[], axis=(1, 0, 0), origin=None, at=0, limits=(-5, 5), kind="prismatic"),
+                   Joint("across", parent="along", parts=["idler"], axis=(0, 0, 1), origin=None, at=0, limits=(-5, 5),
+                         kind="prismatic")]
+        return dict(self.spec, joints=joints, poses=[Pose("aside", along=4, across=-3)])
+
+    def test_a_joint_without_parts_carries_the_joints_on_it(self):
+        from ocp_viewer.mechanism import check_mechanism
+        items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
+        kw = ocpview._mechanism(self._two_way_idler(), self.labels, self.labels, "aside")
+        self.assertEqual({j.name: j.parts for j in kw["joints"]}["along"], [])
+        check_mechanism(kw["joints"], kw["poses"], kw["pose"], kw.get("pose_dependent"))
+        posed = dict(zip(self.labels, ocpview._posed(items, kw)))
+        built = dict((label, shape) for label, shape, _ in items)
+        moved = posed["idler/tab"].bounding_box().min - built["idler/tab"].bounding_box().min
+        self.assertEqual((round(moved.X, 6), round(moved.Y, 6), round(moved.Z, 6)), (4, 0, -3))
+
+    def test_a_joint_without_parts_goes_with_the_hidden_joints_on_it(self):
+        shown = [label for label in self.labels if not label.startswith("idler")]
+        kw = ocpview._mechanism(self._two_way_idler(), self.labels, shown, {"pitch": 5, "along": 2, "across": 1})
+        self.assertEqual([j.name for j in kw["joints"]], ["pitch", "yaw"])
+        self.assertEqual(kw["poses"][0].values, {})
+        self.assertEqual(kw["pose"], {"pitch": 5})
+
+    def test_a_joint_without_parts_that_carries_no_joint_is_an_error(self):
+        spec = self._two_way_idler()
+        spec["joints"] = [j for j in spec["joints"] if j.name != "across"]
+        with self.assertRaisesRegex(ValueError, "'along' has no parts and is no joint's parent"):
+            ocpview._mechanism(dict(spec, poses=[]), self.labels, self.labels)
+
+    def _idler_by_function(self):
+        """The gimbal with its idler's turn a function of pitch and yaw."""
+        joints = [j for j in self.spec["joints"] if j.name != "idler"]
+        idler = next(j for j in self.spec["joints"] if j.name == "idler")
+        import dataclasses
+        joints.append(dataclasses.replace(idler, follows=(("pitch", "yaw"), lambda pitch, yaw: -2 * pitch + yaw)))
+        return dict(self.spec, joints=joints)
+
+    def test_a_follower_by_a_function_is_posed_by_its_function(self):
+        from ocp_viewer.mechanism import check_mechanism
+        items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
+        kw = ocpview._mechanism(self._idler_by_function(), self.labels, self.labels, {"pitch": -40, "yaw": 100})
+        check_mechanism(kw["joints"], kw["poses"], kw["pose"], kw.get("pose_dependent"))
+        posed = dict(zip(self.labels, ocpview._posed(items, kw)))
+        # 80 + 100 = 180 degrees about z=50: the tab (z 58..66) points down
+        self.assertAlmostEqual(posed["idler/tab"].bounding_box().min.Z, 50 - 16, places=3)
+
+    def test_hiding_a_leader_of_a_follower_by_a_function_is_an_error(self):
+        shown = [label for label in self.labels if not label.startswith("head")]
+        with self.assertRaisesRegex(ValueError, "'yaw'.*'idler'.*--focus"):
+            ocpview._mechanism(self._idler_by_function(), self.labels, shown)
+
     def test_a_hidden_pose_dependent_part_is_left_out(self):
         shown = [label for label in self.labels if label != "cable"]
         self.assertNotIn("pose_dependent", ocpview._mechanism(self.spec, self.labels, shown))

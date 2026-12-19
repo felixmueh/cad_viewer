@@ -42,6 +42,16 @@ show(parts, joints=joints, poses=poses, pose="task", pose_dependent=["cable*"])
   - `parts`: globs matched like `see_through=` (a part's name, its tree path, or the path's end). The parts a joint
     names move with it; a child joint's parts also move with every joint up its chain. Each part belongs to at
     most one joint; a part no joint names is fixed (the ground).
+    A joint may have no parts (`parts=[]`) when it is another joint's `parent`: it then only carries the joints on
+    it, e.g. the first of two slides of a part that moves two ways (added 2026-12-19). Its handle stands on the
+    parts it carries.
+  - `follows=((leader, ...), function)` (added 2026-12-19, Felix: "by us giving the solution as code"): a follower
+    whose value is `function(leaders' values)`, for a part held by a constraint the agent can solve in Python (the
+    letos neck's sleeve, which sits on two ball studs). One to three leaders, each with a slider. `show()` samples
+    the function over the leaders' limits (257, 65 x 65 or 17^3 samples) and sends the table in `follows`
+    (`joints`, `axes`, `values`; `joint` is the first leader and `ratio` null, for code that reads a linear
+    follower); the page reads it linearly between samples. Dragging such a follower's part drives nothing. This is
+    not the solver of "Not in v1": the page solves nothing.
   - `axis`, `origin`: the joint axis as a direction and a point on it, in model coordinates **as the model is
     shown** (as built). `kind="prismatic"` uses `axis` only (direction of travel; `origin` ignored, may be None).
   - `at`: the joint's value in the model as built (deg for revolute, mm for prismatic). The model's geometry is

@@ -390,7 +390,8 @@ def _transparency(transparent, labels):
 #       return {"joints": [Joint(...), ...], "poses": [Pose(...), ...], "pose_dependent": ["cable*"]}
 #
 # "poses" and "pose_dependent" may be left out. The joints describe the parts as the function builds them: each
-# joint's `at` is its value in that geometry ("as built"). Every function of the module that builds its parts at
+# joint's `at` is its value in that geometry ("as built"). A part belongs to one joint; one that moves two ways
+# (a slide across a slide) sits on the second of two joints, the first with `parts=[]` and the second's `parent`. Every function of the module that builds its parts at
 # that pose (variants such as baseline and reach) shares `assembly_joints()`; a function that builds them at another
 # pose has its own `<function>_joints()`, which ocpview takes instead. One function per pose is what joints replace:
 # such a module keeps one as-built function and names the other poses.
@@ -449,12 +450,21 @@ def _exact(name):
     return re.sub(r"([*?[])", r"[\1]", name)
 
 
+def _leaders(joint):
+    """The names of the joints `joint` follows: none, one (`follows=(leader, ratio)`) or several
+    (`follows=(leaders, function)`)."""
+    if not joint.follows:
+        return []
+    return [joint.follows[0]] if isinstance(joint.follows[0], str) else list(joint.follows[0])
+
+
 def _mechanism(spec, labels, shown, pose=None):
     """The ocp_viewer.show keywords for joints `spec` (from _joints_of) on the parts `shown` of `labels`.
 
     labels: every part's label the inputs built; shown: those left after --only/--hide. A glob that names none of
     `labels` raises. A joint whose parts are all hidden is left out with its values in the poses, unless a shown
-    joint hangs on it (parent or follows): its motion would be missing from theirs, so that raises.
+    joint hangs on it (parent or follows): its motion would be missing from theirs, so that raises. A joint
+    declared without parts (it only carries the joints on it) stays while one of those is shown.
     pose: None, a pose's name, or {joint: value}.
     """
     import dataclasses
@@ -471,14 +481,24 @@ def _mechanism(spec, labels, shown, pose=None):
     for joint in spec["joints"]:
         if not dataclasses.is_dataclass(joint) or isinstance(joint, type):
             raise ValueError(f"assembly_joints: joints are ocp_viewer.Joint(...), not {joint!r}")
-        parts = resolve([joint.parts] if isinstance(joint.parts, str) else list(joint.parts), f"joint {joint.name!r}")
-        if parts:
+        globs = [joint.parts] if isinstance(joint.parts, str) else list(joint.parts)
+        if not globs and not any(other.parent == joint.name for other in spec["joints"]):
+            raise ValueError(f"joint {joint.name!r} has no parts and is no joint's parent: it would move nothing")
+        parts = resolve(globs, f"joint {joint.name!r}")
+        if parts or not globs:
             joints.append(dataclasses.replace(joint, parts=parts))
         else:
             dropped.add(joint.name)
+    # A joint without parts is there for the joints on it: with all of those hidden, it goes too.
+    while True:
+        parents = {joint.parent for joint in joints}
+        idle = {joint.name for joint in joints if not joint.parts and joint.name not in parents}
+        if not idle:
+            break
+        joints = [joint for joint in joints if joint.name not in idle]
+        dropped |= idle
     for joint in joints:
-        leader = joint.follows[0] if joint.follows else None
-        for name in {joint.parent, leader} & dropped:
+        for name in {joint.parent, *_leaders(joint)} & dropped:
             raise ValueError(f"--only/--hide hide every part of joint {name!r}, which joint {joint.name!r} hangs on; "
                              "frame the parts with --focus instead")
     if not joints:
@@ -543,6 +563,8 @@ def _posed(items, kw):
     The page's placement rule: a part on joint j with chain root ... j is moved by M_j first, then by each parent's
     motion, every axis as built; a joint's motion turns by `value - at` degrees about its axis through its origin,
     or shifts by `value - at` mm along it. A configuration is a whole pose: joints it leaves out are at `at`.
+    A follower is at `at + ratio x (leader - leader's at)`, or where its function says for its leaders' values
+    (the page reads the function from a table; here it is called).
     """
     import fnmatch
     from build123d import Axis, Vector
@@ -553,7 +575,9 @@ def _posed(items, kw):
     joints = {j.name: j for j in kw["joints"]}
 
     def value(joint):
-        if joint.follows:
+        if joint.follows and callable(joint.follows[1]):
+            v = float(joint.follows[1](*(value(joints[name]) for name in _leaders(joint))))
+        elif joint.follows:
             leader = joints[joint.follows[0]]
             v = joint.at + joint.follows[1] * (value(leader) - leader.at)
         else:
@@ -1176,9 +1200,13 @@ class _Service:
                                                      zip("xyz", b.min, b.max)))
             for j in (joints or {}).get("joints", []):
                 globs = [j.parts] if isinstance(j.parts, str) else list(j.parts)
-                how = f"follows {j.follows[0]} x{j.follows[1]:g}" if j.follows else f"limits {j.limits[0]:g}..{j.limits[1]:g}"
+                how = (f"limits {j.limits[0]:g}..{j.limits[1]:g}" if not j.follows else
+                       f"follows {', '.join(_leaders(j))} by a function" if callable(j.follows[1]) else
+                       f"follows {j.follows[0]} x{j.follows[1]:g}")
                 lines.append(f"joint {j.name} ({j.kind}" + (f", under {j.parent}" if j.parent else "")
-                             + f"): at {j.at:g}, {how}; parts {', '.join(l for l in labels if _match(l, globs))}")
+                             + f"): at {j.at:g}, {how}; "
+                             + (f"parts {', '.join(l for l in labels if _match(l, globs))}" if globs else
+                                "no parts of its own, carries the joints under it"))
             for p in (joints or {}).get("poses", []):
                 lines.append(f"pose {p.name}: " + " ".join(f"{k}={v:g}" for k, v in p.values.items()))
             return "\n".join(lines + notes)

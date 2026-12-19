@@ -78,6 +78,14 @@ override this skill where they conflict.
   - Each joint's `at` is its value in the built geometry; axes and origins are model coordinates as built; parts are
     globs on labels, as for `--only`. A function that builds the parts at another pose needs its own
     `<function>_joints()`. `--list` prints the joints and poses.
+  - A part belongs to one joint and moves with every `parent` up its chain. A part that moves two ways without a
+    part in between (a sleeve sliding across and along) sits on the second of two joints; the first has `parts=[]`
+    and is the second's `parent`.
+  - Followers have no slider. `follows=("pitch", -2)` is a gear: in proportion to one joint. A part whose place
+    several joints set, or not in proportion (a part held by a constraint, a link of a four-bar), gets
+    `follows=(("pitch", "yaw"), function)`: you solve the constraint in Python and give the solution as
+    `function(pitch, yaw) -> this joint's value`; one to three leaders, each a joint with a slider. It must give
+    the joint's `at` as built. The viewer samples it over the leaders' limits and reads between the samples.
   - Limits: keep your range sweep (the interference check at each step) and report what it finds as `limits`, with
     `limit_notes` naming what stops each end. The viewer displays them; it does not search for them.
   - `poses`: the configurations worth reviewing (rest, working pose, each extreme), named, with a `note`.

@@ -37,6 +37,14 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once, and
   `clear()` disposes the old model after the next paint, so shader programs carry over (three-cad-viewer). The
   server unloads a model on disk after 5 minutes unused and reads it back when needed (`scene.py`, `tab_store.py`).
+- Joints (both; branches `joints` until merged, spec and tickets in `.scratch/viewer-joints/`): an agent declares
+  revolute/prismatic joints, poses and pose-dependent parts with `show(joints=, poses=, pose=, pose_dependent=)`
+  (ocp_viewer `mechanism.py`; saved configurations per tab in `server/tabs.py`, `python -m ocp_viewer poses`); a
+  Joints panel with sliders, configurations (glide, Play, save), a collisions toggle, the pose kept per tab and
+  copied by Ctrl+click on a tab, and a lock (J) that unlocks gizmos on the joints and dragging joints or their parts
+  in the view (ocp_viewer `static/js/joints-panel.js`); the renderer's group poses, collision check and gizmos
+  (three-cad-viewer `Viewer.setGroupPoses`, `checkCollisions`, `setJointGizmos`; `src/scene/poses.ts`,
+  `collisions.ts`, `joint-gizmos.ts`). Demo: ocp_viewer `examples/joints_demo.py`.
 
 The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
 in each fork.

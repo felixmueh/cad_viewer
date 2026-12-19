@@ -98,3 +98,7 @@
   visit falls back to its show's view (ocp_viewer `joints`, `Tabs._camera_for`).
 - `templates/viewer.html` can't use JS template literals: `$` is string.Template's and test_pages asserts none
   survive; logic with string building belongs in a static module.
+- ocp_viewer `tests/test_joints_panel.py`: with the machine under heavy load (load average ~90, other agents' suites) the `gimbal` fixture's 10 s `wait_for(state().tab !== null)` times out (5 errors in one run, all passing at normal load); the first page of a fresh Chromium compiles SwiftShader shaders slowly.
+- three-cad-viewer joint gizmos (joints-05): the hover tooltip stays where the pointer last was, with its value, while a SpaceMouse moves the camera under it; it updates on the next pointer move.
+- three-cad-viewer joint gizmos are drawn over the model, so a gizmo behind a part still wins a press there over that part (gizmos are picked first); a press meant for the part in front drives the gizmo's joint instead.
+- ocp_viewer Joints panel: the lock (joints-05) is not kept across a reload, unlike the poses (sessionStorage); a reload starts locked.

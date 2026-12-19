@@ -51,8 +51,12 @@ Options:
   --cut x=0               section plane x=, y= or z= (model mm); removes the half toward the camera and hatches
                           the cut faces (of a mesh only if it is closed: an open one shows the grey inside)
   --only PAT / --hide PAT show only / hide parts (globs, comma-separated)
-  --dim x1,y1,z1:x2,y2,z2[:text]    a dimension arrow, labelled with its length unless text is given (repeatable)
-  --label x,y,z:text      a note at a point (repeatable)
+  --dim x1,y1,z1:x2,y2,z2[:text]    a dimension arrow, labelled with its length unless text is given (repeatable);
+                          an end written x,y,z@PART rides on that part as it moves (joints), and the length is
+                          then measured where the ends are drawn
+  --label x,y,z:text      a note at a point (repeatable); the viewer places it beside the model with a line to the
+                          point. x,y,z,SIDE:text: where it would rather go (up, up-right, right, ... up-left);
+                          x,y,z@PART:text: the note rides on that part as it moves; both: x,y,z,left@arm:text
   --holes [PAT:]D         highlight full circles of diameter D mm (on parts matching PAT)
   --caption TEXT          text in the top-left corner (default: view and cut)
   --transparent[=PAT]     bare: the viewer's transparency on, for all parts; =PAT: these parts start see-through
@@ -118,6 +122,8 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
     width:      mm across the picture; center: (x, y, z) of its middle (defaults: fit the focus parts).
     dims, labels, highlight, caption: passed to ocp_viewer.show (help(ocp_viewer.show)): dims=[(a, b),
                 (a, b, "text")], labels=[((x, y, z), "text")], highlight=[edge_or_face, (face, "red")].
+                Dim, Label and Highlight take on="glob": the part the annotation rides on when it moves (joints),
+                matched on the labels as `focus` is.
     transparent: True turns the viewer's transparency on, for all parts; a glob or a list of globs on the labels
                 makes those parts start see-through, as right-click > "Make transparent" leaves them, so the user can
                 switch them back. Use this, not an alpha in a part's colour, which he cannot undo.
@@ -661,6 +667,52 @@ def _viewer_has_choices():
     return "choices" in inspect.signature(ocp_viewer.show).parameters
 
 
+def _viewer_has_on():
+    """Whether this venv's ocp_viewer attaches annotations to parts (`Label(on=)`), which came after choices."""
+    import dataclasses, ocp_viewer
+    return "on" in {f.name for f in dataclasses.fields(ocp_viewer.Label)}
+
+
+def _label_point(text):
+    """The point of --label: `x,y,z[,SIDE][@PART]` -> ((x, y, z), SIDE or None, PART or None)."""
+    point, _, part = text.partition("@")
+    fields = point.split(",")
+    side = fields[3].strip() or None if len(fields) == 4 else None
+    return _vec(",".join(fields[:3])), side, part.strip() or None
+
+
+def _point_on(text):
+    """A point of --dim or --label with the part it rides on: `x,y,z` or `x,y,z@PART` -> ((x, y, z), PART or None)."""
+    point, _, part = text.partition("@")
+    return _vec(point), part.strip() or None
+
+
+def _attached(annotations, labels):
+    """dims, labels or highlights with each `on=` glob as the exact viewer name of the first part it matches.
+
+    ocpview's labels are flat under the viewer's root (`parent∕child` for a Compound's child), so a glob is matched
+    on them as `focus` matches (a label, or the first segment of a child's) and goes to the viewer as one name.
+    """
+    import dataclasses
+
+    def name(glob):
+        if glob is None:
+            return None
+        matched = [label for label in labels if _match(label, [glob])]
+        if not matched:
+            raise ValueError(f"on={glob!r}: no part is named so (parts: {', '.join(labels)})")
+        return _exact(_shown(matched[0]))
+
+    def one(a):
+        on = getattr(a, "on", None) if dataclasses.is_dataclass(a) else None
+        if on is None:
+            return a
+        return dataclasses.replace(a, on=[name(end) for end in on] if isinstance(on, (list, tuple)) else name(on))
+
+    # One annotation may be given without a list ((a, b), (at, text), (shape, colour)): only a list is a list.
+    return [one(a) for a in annotations] if isinstance(annotations, list) else one(annotations)
+
+
 def _points(annotations):
     """The 3D points of dims or labels, as tuples or Dim/Label objects."""
     pts = []
@@ -726,12 +778,13 @@ def _scene(items, view="iso-right", cut=None, focus=None, width=None, center=Non
         section = (normal, point)
         # clip_slider_0 is set by _show_and_save, once the viewer's bounding box is known
         kw.update(tab="clip", clip_normal_0=normal, clip_object_colors=True, clip_intersection=False)
+    names = [n for n, _, _ in items]
     if dims:
-        kw["dims"] = dims
+        kw["dims"] = _attached(dims, names)
     if labels:
-        kw["labels"] = labels
+        kw["labels"] = _attached(labels, names)
     if highlight:
-        kw["highlight"] = highlight
+        kw["highlight"] = _attached(highlight, names)
     kw["caption"] = caption if caption is not None else (
         (view if isinstance(view, str) else "view " + ",".join(f"{x:g}" for x in view)) + (f", cut {cut}" if cut else ""))
     return shapes, kw, section
@@ -1277,11 +1330,27 @@ class _Service:
             if not found:
                 notes.append(f"--holes {h}: no circular edge of that diameter")
             highlight += found
-        dims = []
+        dims, labels = [], []
+        attached = any("@" in x.split(":")[0] for x in req.get("label") or []) or any(
+            "@" in ":".join(x.split(":")[:2]) for x in req.get("dim") or [])
+        if attached and not _viewer_has_on():
+            raise ValueError("--dim/--label @PART: this venv's ocp_viewer cannot attach annotations to parts; "
+                             "update the viewer (cad_viewer/install-cad-venv)")
+        import ocp_viewer
         for d in req.get("dim") or []:
             a, b, *text = d.split(":")
-            dims.append((_vec(a), _vec(b), ":".join(text)) if text else (_vec(a), _vec(b)))
-        labels = [(_vec(l.split(":")[0]), l.split(":", 1)[1]) for l in req.get("label") or []]
+            (a, on_a), (b, on_b) = _point_on(a), _point_on(b)
+            if on_a or on_b:
+                dims.append(ocp_viewer.Dim(a, b, ":".join(text) if text else None, on=(on_a, on_b)))
+            else:
+                dims.append((a, b, ":".join(text)) if text else (a, b))
+        for x in req.get("label") or []:
+            point, text = x.split(":", 1)
+            at, side, on = _label_point(point)
+            if side and "side" not in {f.name for f in __import__("dataclasses").fields(ocp_viewer.Label)}:
+                raise ValueError("--label x,y,z,SIDE: this venv's ocp_viewer cannot place labels; update the viewer "
+                                 "(cad_viewer/install-cad-venv)")
+            labels.append(ocp_viewer.Label(at, text, on=on, side=side) if on or side else (at, text))
         objs, kw, section = _scene(items, view=req.get("view") or "iso-right", cut=req.get("cut"), focus=req.get("focus"),
                           width=req.get("width"), center=req.get("center"), dims=dims, labels=labels,
                           highlight=highlight, caption=req.get("caption"), framed=_posed(items, mechanism))

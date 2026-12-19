@@ -24,6 +24,8 @@ try:
 except ImportError:
     Choice = None
 needs_choices = unittest.skipIf(Choice is None, "this venv's ocp_viewer has no choices")
+needs_on = unittest.skipIf(not ocpview._viewer_has_on() if Joint is not None else True,
+                           "this venv's ocp_viewer cannot attach annotations to parts")
 
 
 class TabLinkTest(unittest.TestCase):
@@ -138,6 +140,44 @@ class ShownNameTest(unittest.TestCase):
         line = "[lamp] /Group/bearing_L\u22151 face#0 Plane centre=(0,0,1) normal=(0,0,1) area=4"
         face = ocpview.find([("bearing_L", bearing, None)], line)
         self.assertAlmostEqual(face.area, 4.0, places=3)
+
+
+@needs_on
+class AttachedTest(unittest.TestCase):
+    """Annotations that ride on a part (`on=`): the glob goes to the viewer as the exact name of the part it
+    matches, as joints' globs do."""
+
+    labels = ["base", "arm/link", "arm/pin", "head[1]"]
+
+    def test_a_label_on_a_compound_s_label_rides_on_its_first_child(self):
+        from ocp_viewer import Label
+        (label,) = ocpview._attached([Label((0, 0, 0), "arm", on="arm")], self.labels)
+        self.assertEqual(label.on, "arm\u2215link")
+
+    def test_a_dimension_s_ends_are_matched_each(self):
+        from ocp_viewer import Dim
+        (dim,) = ocpview._attached([Dim((0, 0, 0), (1, 0, 0), on=(None, "head*"))], self.labels)
+        self.assertEqual(dim.on, [None, "head[[]1]"])
+
+    def test_one_annotation_without_a_list_stays_one(self):
+        from ocp_viewer import Highlight
+        pair = ((0, 0, 0), (1, 0, 0))
+        self.assertIs(ocpview._attached(pair, self.labels), pair)
+        self.assertEqual(ocpview._attached(Highlight("edge", on="base"), self.labels).on, "base")
+
+    def test_a_glob_that_names_no_part_is_an_error(self):
+        from ocp_viewer import Label
+        with self.assertRaisesRegex(ValueError, "on='amr': no part is named so"):
+            ocpview._attached([Label((0, 0, 0), "arm", on="amr")], self.labels)
+
+    def test_a_label_s_point_may_say_its_side_and_its_part(self):
+        self.assertEqual(ocpview._label_point("1,2,3,left@arm"), ((1.0, 2.0, 3.0), "left", "arm"))
+        self.assertEqual(ocpview._label_point("1,2,3@arm"), ((1.0, 2.0, 3.0), None, "arm"))
+        self.assertEqual(ocpview._label_point("1,2,3"), ((1.0, 2.0, 3.0), None, None))
+
+    def test_a_point_may_name_the_part_it_rides_on(self):
+        self.assertEqual(ocpview._point_on("1,2,3@arm"), ((1.0, 2.0, 3.0), "arm"))
+        self.assertEqual(ocpview._point_on("1,2,3"), ((1.0, 2.0, 3.0), None))
 
 
 class PoseArgTest(unittest.TestCase):

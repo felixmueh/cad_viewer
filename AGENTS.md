@@ -21,7 +21,11 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
 - SpaceMouse navigation (both forks): `three-cad-viewer/src/camera/spacemouse.ts`, hooked up by
   `Viewer.setSpaceMouse`; `ocp_viewer/ocp_viewer/server/templates/viewer.html` turns it on.
 - Section planes, Mayo-style cutting planes (three-cad-viewer).
-- Annotations, `show(dims=, labels=, highlight=, caption=, scale_bar=)` (both).
+- Annotations, `show(dims=, labels=, highlight=, caption=, scale_bar=)` (both). Explaining a design in the viewer
+  (branches `explain` until merged, spec and tickets in `.scratch/viewer-explain/`): `on=` attaches a label, a
+  dimension end or a highlight to a part, which it then rides on (joints, explode), and a dimension on parts
+  measures its length where its ends are drawn (ocp_viewer `annotations.py` `resolve_attachments`; three-cad-viewer
+  `src/scene/annotations.ts` `GroupFollower`).
 - Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer);
   on a tab: Copy for agent, Copy name (ocp_viewer, `tab-strip.js`).
 - View cube in the view's corner, in place of the toolbar's preset view buttons (three-cad-viewer).

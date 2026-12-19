@@ -73,6 +73,9 @@ override this skill where they conflict.
     for re-shows while you work, so versions don't pile up. Tell the user they step between them with `[` and `]`.
   - See-through parts: `--transparent=PAT` (`shot(..., transparent=)`), not an alpha in the colour, which the user
     cannot undo; these start as their right-click > "Make transparent" leaves them, so they can switch them back.
+  - Labels place themselves: `--label x,y,z:text` (`Label(at, text)`) puts the plate beside the model with a line
+    to the point, clear of other labels and inside the picture, for any window size and camera. Don't tune pixel
+    offsets; when a label should rather sit on one side, say so: `--label x,y,z,left:text` (`side="left"`).
   - Anything the line can't say (shapes from your own script, any `ocp_viewer.show` option): `shot()` in
     `scripts/ocpview.py`; read its docstring.
 - **Moving parts: joints, not a function per pose.** An assembly with moving parts builds its parts in one pose (as
@@ -95,6 +98,10 @@ override this skill where they conflict.
   - `poses`: the configurations worth reviewing (rest, working pose, each extreme), named, with a `note`.
   - `pose_dependent`: parts right only as built (cables, springs, belts); the viewer ghosts them in other poses and
     leaves them out of its collision check.
+  - Annotations ride on moving parts with `on=`: `Label(at, "arm", on="arm")`, `Highlight(face, on="arm")`, and a
+    `Dim(a, b, on=("head", None))` per end (None stays put), whose length is then measured where the ends are drawn:
+    a gap that closes as a joint turns. Points are given as built; `--label x,y,z@PART:text` and
+    `--dim x,y,z@PART:x,y,z` on the command line. Use it to explain a tab with sliders.
   - Dragging in the view: a part on two slides (x, then a height under it) follows the mouse in their plane when the
     height takes `drag_with="x"`. A joint whose parts should pull the slides that carry them instead of turning it
     (a motor flipped to either side of its wheel) takes `drag_as="height"`; it is then turned by its own handle.

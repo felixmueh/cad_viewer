@@ -3,7 +3,7 @@
   python3 -B -m unittest discover -s .agentic/skills/cad/scripts      # from the home repo
 
 Run with the CAD venv's python (build123d). The joints tests need an ocp_viewer with joints (ocp_viewer.Joint) and
-skip without one.
+skip without one; so do the choices tests (ocp_viewer.Choice, which came after joints).
 """
 import subprocess
 import sys
@@ -19,6 +19,11 @@ try:
 except ImportError:
     Joint = Pose = None
 needs_joints = unittest.skipIf(Joint is None, "this venv's ocp_viewer has no joints")
+try:
+    from ocp_viewer import Choice
+except ImportError:
+    Choice = None
+needs_choices = unittest.skipIf(Choice is None, "this venv's ocp_viewer has no choices")
 
 
 class TabLinkTest(unittest.TestCase):
@@ -162,22 +167,37 @@ class JointsOfTest(unittest.TestCase):
         module = types.SimpleNamespace(assembly_joints=lambda: self.SPEC)
         for function in ("assembly_parts", "assembly_reach"):
             self.assertEqual(ocpview._joints_of(module, function),
-                             {"joints": ["j"], "poses": ["p"], "pose_dependent": ["cable*"]})
+                             {"joints": ["j"], "poses": ["p"], "pose_dependent": ["cable*"], "choices": []})
 
     def test_a_function_built_at_another_pose_has_joints_of_its_own(self):
         module = types.SimpleNamespace(assembly_joints=lambda: self.SPEC,
                                        assembly_uplight_joints=lambda: {"joints": ["up"]})
         self.assertEqual(ocpview._joints_of(module, "assembly_uplight"),
-                         {"joints": ["up"], "poses": [], "pose_dependent": []})
+                         {"joints": ["up"], "poses": [], "pose_dependent": [], "choices": []})
         self.assertEqual(ocpview._joints_of(module, "assembly_parts")["joints"], ["j"])
 
     def test_a_module_without_joints_has_none(self):
         self.assertIsNone(ocpview._joints_of(types.SimpleNamespace(), "assembly_parts"))
 
     def test_another_return_shape_is_an_error_naming_the_right_one(self):
-        module = types.SimpleNamespace(assembly_joints=lambda: ["j"])
-        with self.assertRaisesRegex(ValueError, "'joints': \\[Joint"):
-            ocpview._joints_of(module, "assembly_parts")
+        for wrong in (["j"], {"poses": ["p"]}, {"joints": ["j"], "options": ["c"]}):
+            module = types.SimpleNamespace(assembly_joints=lambda wrong=wrong: wrong)
+            with self.assertRaisesRegex(ValueError, "'joints': \\[Joint.*'choices': \\[Choice"):
+                ocpview._joints_of(module, "assembly_parts")
+
+    def test_choices_come_with_the_joints_or_alone(self):
+        module = types.SimpleNamespace(assembly_joints=lambda: {"joints": ["j"], "choices": "c"})
+        self.assertEqual(ocpview._joints_of(module, "assembly_parts"),
+                         {"joints": ["j"], "poses": [], "pose_dependent": [], "choices": ["c"]})
+        module = types.SimpleNamespace(assembly_joints=lambda: {"choices": ["c", "d"]})
+        self.assertEqual(ocpview._joints_of(module, "assembly_parts"),
+                         {"joints": [], "poses": [], "pose_dependent": [], "choices": ["c", "d"]})
+
+    def test_several_inputs_choices_are_merged_as_their_joints_are(self):
+        one = {"joints": ["j"], "poses": [], "pose_dependent": [], "choices": ["c"]}
+        other = {"joints": [], "poses": ["p"], "pose_dependent": [], "choices": ["d"]}
+        self.assertEqual(ocpview._merge_joints([one, None, other]),
+                         {"joints": ["j"], "poses": ["p"], "pose_dependent": [], "choices": ["c", "d"]})
 
 
 @needs_joints
@@ -318,6 +338,59 @@ class MechanismTest(unittest.TestCase):
         items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
         kw = ocpview._mechanism(self.spec, self.labels, self.labels)
         self.assertEqual(ocpview._posed(items, kw), [shape for _, shape, _ in items])
+
+
+@needs_choices
+class ChoicesTest(unittest.TestCase):
+    """A module's choices, which ocpview passes on to the viewer as they are."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(EXAMPLES))
+        import gimbal
+        cls.joints = ocpview._joints_of(gimbal, "assembly_parts")
+        cls.labels = [label for label, _, _ in ocpview._parts(gimbal.assembly_parts())]
+        cls.choices = [Choice("head", ["short", "long"], at="short", note="the lamp's length"),
+                       Choice("idler side", ["left", "right", "none"], at="left")]
+
+    def test_choices_go_to_show_beside_the_joints(self):
+        from ocp_viewer.mechanism import check_mechanism
+        kw = ocpview._mechanism(dict(self.joints, choices=self.choices), self.labels, self.labels, "reach")
+        self.assertEqual(kw["choices"], self.choices)
+        self.assertEqual([j.name for j in kw["joints"]], ["pitch", "yaw", "idler"])
+        mechanism = check_mechanism(kw["joints"], kw["poses"], kw["pose"], kw["pose_dependent"], kw["choices"])
+        self.assertEqual([c["name"] for c in mechanism["choices"]], ["head", "idler side"])
+
+    def test_choices_alone_need_no_joints(self):
+        from ocp_viewer.mechanism import check_mechanism
+        spec = {"joints": [], "poses": [], "pose_dependent": ["cable"], "choices": self.choices}
+        kw = ocpview._mechanism(spec, self.labels, self.labels)
+        self.assertEqual(kw, {"choices": self.choices, "pose_dependent": ["cable"]})
+        check_mechanism(None, pose_dependent=kw["pose_dependent"], choices=kw["choices"])
+        # Framed as built: there is no pose without joints.
+        items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
+        self.assertEqual(ocpview._posed(items, kw), [shape for _, shape, _ in items])
+
+    def test_choices_stay_when_every_joint_s_parts_are_hidden(self):
+        shown = [label for label in self.labels if label in ("base plate", "pillar")]
+        kw = ocpview._mechanism(dict(self.joints, choices=self.choices), self.labels, shown)
+        self.assertEqual(kw, {"choices": self.choices})
+
+    def test_list_prints_them_after_the_joints_and_poses(self):
+        items = ocpview._parts(sys.modules["gimbal"].assembly_parts())
+        lines = ocpview._listing(items, dict(self.joints, choices=self.choices))
+        self.assertTrue(lines[0].startswith("base plate"))
+        self.assertIn("joint yaw (revolute, under pitch): at 0, limits -120..120; parts head/neck, head/lamp",
+                      lines)
+        self.assertEqual(lines[-3:], ["pose low: pitch=55 yaw=-30",
+                                      "choice head: at short, options short, long",
+                                      "choice idler side: at left, options left, right, none"])
+
+    def test_a_spec_without_choices_gives_none(self):
+        kw = ocpview._mechanism(self.joints, self.labels, self.labels)
+        self.assertNotIn("choices", kw)
+        spec = {key: value for key, value in self.joints.items() if key != "choices"}   # as shot() callers may give
+        self.assertNotIn("choices", ocpview._mechanism(spec, self.labels, self.labels))
 
 
 @needs_joints

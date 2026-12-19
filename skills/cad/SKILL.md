@@ -100,6 +100,16 @@ override this skill where they conflict.
     (a motor flipped to either side of its wheel) takes `drag_as="height"`; it is then turned by its own handle.
   - Pictures at a pose: `--pose NAME` or `--pose pitch=80,yaw=40` (`shot(..., joints=, pose=)`).
   - The user saves configurations in the viewer: `--poses` prints the tab's as JSON, and `--pose NAME` shows one.
+  - Options that are not a position (which side a motor sits on, one of two arrangements): `"choices":
+    [Choice("drum", ["outside", "inside"], at="outside", note="...")]` in `assembly_joints()` (`from ocp_viewer
+    import Choice`; `"joints"` may then be left out). The user picks an option in the Joints panel; the viewer
+    changes no geometry for it. Build the parts for each choice's `at`, and build again when they pick another
+    (next bullet). `--list` prints the choices.
+  - Following the user: `ocp_viewer.current_pose(project=, scene=)` returns the pose they left the tab in,
+    `{"values": {joint: value}, "choices": {name: option}, "time": seconds}`, sent when they let go of a joint or
+    pick an option (None before that). For parts that follow from the positions (a belt between two pulleys, a
+    cable), run a watcher: poll it, and when `time` is newer, build again with the values as the joints' new `at`
+    and the picked options as the choices' `at`, and show the tab again.
 - **A pasted viewer line** (the user's right-click > Copy for agent: `[project] /Group/slider face#246 Cylinder centre=…
   | click=… | view: --view … --cut …`) names a part, face, edge or vertex: get the build123d object with
   `find(parts, line)` from `scripts/ocpview.py` (by index while the model is unchanged, else by the signature). Its

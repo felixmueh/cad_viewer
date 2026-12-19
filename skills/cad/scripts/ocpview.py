@@ -38,7 +38,8 @@ earlier version and puts the new scene on top, named by --new-version=NAME if gi
 Use it for a new iteration the user may want to compare with the last, not for every re-show while working.
 
 A module with moving parts declares its joints in assembly_joints() (see "joints and configurations" in this
-file): the live viewer then has sliders for them, the module's poses and the user's saved configurations.
+file): the live viewer then has sliders for them, the module's poses and the user's saved configurations, and a
+row for each of the module's choices (options that are not a position, which the module's own script rebuilds for).
 
 Views name where the CAMERA is: front (-y), back (+y), top (+z), bottom, right (+x), left, iso-right
 (+x -y +z, default), iso-left, iso-back-right, iso-back-left, iso-right-below, iso-left-below, or "dx,dy,dz".
@@ -102,7 +103,7 @@ PALETTE = [(0.85, 0.65, 0.15), (0.25, 0.5, 0.85), (0.8, 0.3, 0.3), (0.3, 0.7, 0.
 
 def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None, center=None, dims=None,
          labels=None, highlight=None, caption=None, transparent=None, live=False, tab=None, new_version=False,
-         joints=None, poses=None, pose=None, pose_dependent=None, **show_options):
+         joints=None, poses=None, pose=None, pose_dependent=None, choices=None, **show_options):
     """Show `parts` in the headless OCP CAD Viewer and save a PNG; return its path.
 
     Uses the same background service as the command line (started if needed), so a picture takes well
@@ -130,6 +131,8 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
                 given: each joint's `at` is its value there.
     pose:       a pose's name (one of `poses`, or one the user saved in the live tab) or {joint: value}: the picture
                 and the live view show the parts there.
+    choices:    as ocp_viewer.show takes them (Choice): options the user picks in the live viewer's Joints panel.
+                `parts` are built for each choice's `at`; the viewer changes no geometry for another option.
     show_options: any other ocp_viewer.show keyword; it overrides what shot() computed (camera, clip, ...).
     """
     viewer = _live_viewer(Path.cwd(), tab)
@@ -143,13 +146,20 @@ def shot(parts, out=None, view="iso-right", *, cut=None, focus=None, width=None,
         focus = [focus]
     mechanism, live_kw = {}, {}
     if isinstance(joints, dict):
-        joints, poses, pose_dependent = joints["joints"], joints.get("poses", poses), joints.get("pose_dependent",
-                                                                                                 pose_dependent)
-    if joints is not None:
+        joints, poses, pose_dependent, choices = (joints.get("joints"), joints.get("poses", poses),
+                                                  joints.get("pose_dependent", pose_dependent),
+                                                  joints.get("choices", choices))
+    if joints is not None or choices is not None:
         if not _viewer_has_joints():
             raise ValueError("joints=: this venv's ocp_viewer has no joints; update the viewer "
                              "(cad_viewer/install-cad-venv)")
-        spec = {"joints": _as_list(joints), "poses": _as_list(poses), "pose_dependent": _as_list(pose_dependent)}
+        if choices is not None and not _viewer_has_choices():
+            raise ValueError("choices=: this venv's ocp_viewer has no choices; update the viewer "
+                             "(cad_viewer/install-cad-venv)")
+        if joints is None and (pose is not None or poses is not None):
+            raise ValueError("pose= and poses= need joints=")
+        spec = {"joints": _as_list(joints), "poses": _as_list(poses), "pose_dependent": _as_list(pose_dependent),
+                "choices": _as_list(choices)}
         all_labels = [label for label, _, _ in items]
         mechanism = _mechanism(spec, all_labels, all_labels, pose)
         mechanism, live_kw = _resolve_saved_pose(mechanism, viewer["project"], viewer["scene"])
@@ -390,9 +400,15 @@ def _transparency(transparent, labels):
 # `show(joints=, poses=, pose=, pose_dependent=)`). The convention:
 #
 #   def assembly_joints():
-#       return {"joints": [Joint(...), ...], "poses": [Pose(...), ...], "pose_dependent": ["cable*"]}
+#       return {"joints": [Joint(...), ...], "poses": [Pose(...), ...], "pose_dependent": ["cable*"],
+#               "choices": [Choice("drum", ["outside", "inside"], at="outside"), ...]}
 #
-# "poses" and "pose_dependent" may be left out. The joints describe the parts as the function builds them: each
+# "poses", "pose_dependent" and "choices" may be left out, and so may "joints" when there are choices. A choice is
+# an option that is not a position (which side a motor sits on, which of two arrangements): the function builds the
+# parts for its `at`, the viewer shows a row to pick another option and changes no geometry, and the module's own
+# script reads what the user picked (ocp_viewer.current_pose) and builds again. ocpview only passes choices on.
+#
+# The joints describe the parts as the function builds them: each
 # joint's `at` is its value in that geometry ("as built"). A part belongs to one joint; one that moves two ways
 # (a slide across a slide) sits on the second of two joints, the first with `parts=[]` and the second's `parent`. Every function of the module that builds its parts at
 # that pose (variants such as baseline and reach) shares `assembly_joints()`; a function that builds them at another
@@ -403,25 +419,26 @@ def _transparency(transparent, labels):
 # match ocpview's labels as --only and --transparent do (a label, or the first segment of a child's), and go to the
 # viewer as the matched parts' exact names.
 
-JOINTS_KEYS = ("joints", "poses", "pose_dependent")
+JOINTS_KEYS = ("joints", "poses", "pose_dependent", "choices")
 
 
 def _joints_of(module, function):
-    """The joints of `module` for the parts `function` builds: {"joints", "poses", "pose_dependent"} as lists, or None
-    when the module declares none (see the section comment for the convention)."""
+    """The joints of `module` for the parts `function` builds: {"joints", "poses", "pose_dependent", "choices"} as
+    lists, or None when the module declares none (see the section comment for the convention)."""
     names = ["assembly_joints"] if function == "assembly_parts" else [f"{function}_joints", "assembly_joints"]
     name = next((n for n in names if callable(getattr(module, n, None))), None)
     if name is None:
         return None
     spec = getattr(module, name)()
-    if not isinstance(spec, dict) or "joints" not in spec or set(spec) - set(JOINTS_KEYS):
+    if not isinstance(spec, dict) or not {"joints", "choices"} & set(spec) or set(spec) - set(JOINTS_KEYS):
         raise ValueError(f"{name}() returns {{'joints': [Joint, ...], 'poses': [Pose, ...], 'pose_dependent': "
-                         f"[glob, ...]}} ('poses' and 'pose_dependent' optional), not {spec!r}")
+                         f"[glob, ...], 'choices': [Choice, ...]}} ('poses', 'pose_dependent' and 'choices' "
+                         f"optional, 'joints' too with choices), not {spec!r}")
     return {key: _as_list(spec.get(key)) for key in JOINTS_KEYS}
 
 
 def _as_list(value):
-    """A list from None, one item (a glob, a Joint) or a list of them."""
+    """A list from None, one item (a glob, a Joint, a Choice) or a list of them."""
     return [] if value is None else list(value) if isinstance(value, (list, tuple)) else [value]
 
 
@@ -468,6 +485,8 @@ def _mechanism(spec, labels, shown, pose=None):
     `labels` raises. A joint whose parts are all hidden is left out with its values in the poses, unless a shown
     joint hangs on it (parent or follows): its motion would be missing from theirs, so that raises. A joint
     declared without parts (it only carries the joints on it) stays while one of those is shown.
+    The choices are passed on as they are, also when no joint is left or none was declared: they are the model's,
+    not a part's.
     pose: None, a pose's name, or {joint: value}.
     """
     import dataclasses
@@ -504,15 +523,19 @@ def _mechanism(spec, labels, shown, pose=None):
         for name in {joint.parent, *_leaders(joint)} & dropped:
             raise ValueError(f"--only/--hide hide every part of joint {name!r}, which joint {joint.name!r} hangs on; "
                              "frame the parts with --focus instead")
-    if not joints:
+    choices = list(spec.get("choices") or [])
+    if not joints and not choices:
         return {}
-    from ocp_viewer import Pose
-    kw = {"joints": joints,
-          "poses": [Pose(p.name, p.note, **{j: v for j, v in p.values.items() if j not in dropped})
-                    for p in spec["poses"]]}
+    kw = {"choices": choices} if choices else {}
     pose_dependent = resolve(spec["pose_dependent"], "pose_dependent") if spec["pose_dependent"] else []
     if pose_dependent:
         kw["pose_dependent"] = pose_dependent
+    if not joints:
+        return kw                                    # poses and a pose are joint values: nothing to show them on
+    from ocp_viewer import Pose
+    kw["joints"] = joints
+    kw["poses"] = [Pose(p.name, p.note, **{j: v for j, v in p.values.items() if j not in dropped})
+                   for p in spec["poses"]]
     if isinstance(pose, dict):
         pose = {j: v for j, v in pose.items() if j not in dropped}
     if pose is not None:
@@ -601,10 +624,41 @@ def _posed(items, kw):
     return posed
 
 
+def _listing(items, spec):
+    """--list: a line per part with its extents, then per joint, pose and choice of `spec` (from _joints_of, or
+    None)."""
+    labels = [n for n, _, _ in items]
+    lines = []
+    for n, s, _ in items:
+        b = s.bounding_box()
+        lines.append(f"{n:28s} " + "  ".join(f"{a} {lo:8.2f} .. {hi:8.2f}" for a, lo, hi in
+                                             zip("xyz", b.min, b.max)))
+    for j in (spec or {}).get("joints", []):
+        globs = [j.parts] if isinstance(j.parts, str) else list(j.parts)
+        how = (f"limits {j.limits[0]:g}..{j.limits[1]:g}" if not j.follows else
+               f"follows {', '.join(_leaders(j))} by a function" if callable(j.follows[1]) else
+               f"follows {j.follows[0]} x{j.follows[1]:g}")
+        lines.append(f"joint {j.name} ({j.kind}" + (f", under {j.parent}" if j.parent else "")
+                     + f"): at {j.at:g}, {how}; "
+                     + (f"parts {', '.join(l for l in labels if _match(l, globs))}" if globs else
+                        "no parts of its own, carries the joints under it"))
+    for p in (spec or {}).get("poses", []):
+        lines.append(f"pose {p.name}: " + " ".join(f"{k}={v:g}" for k, v in p.values.items()))
+    for c in (spec or {}).get("choices", []):
+        lines.append(f"choice {c.name}: at {c.at}, options {', '.join(c.options)}")
+    return lines
+
+
 def _viewer_has_joints():
     """Whether this venv's ocp_viewer takes joints (`show(joints=)`, ocp_viewer.Joint)."""
     import inspect, ocp_viewer
     return "joints" in inspect.signature(ocp_viewer.show).parameters
+
+
+def _viewer_has_choices():
+    """Whether this venv's ocp_viewer takes choices (`show(choices=)`, ocp_viewer.Choice), which came after joints."""
+    import inspect, ocp_viewer
+    return "choices" in inspect.signature(ocp_viewer.show).parameters
 
 
 def _points(annotations):
@@ -1196,27 +1250,11 @@ class _Service:
         joints = _merge_joints(specs)
         labels = [n for n, _, _ in items]
         if req.get("list"):
-            lines = []
-            for n, s, _ in items:
-                b = s.bounding_box()
-                lines.append(f"{n:28s} " + "  ".join(f"{a} {lo:8.2f} .. {hi:8.2f}" for a, lo, hi in
-                                                     zip("xyz", b.min, b.max)))
-            for j in (joints or {}).get("joints", []):
-                globs = [j.parts] if isinstance(j.parts, str) else list(j.parts)
-                how = (f"limits {j.limits[0]:g}..{j.limits[1]:g}" if not j.follows else
-                       f"follows {', '.join(_leaders(j))} by a function" if callable(j.follows[1]) else
-                       f"follows {j.follows[0]} x{j.follows[1]:g}")
-                lines.append(f"joint {j.name} ({j.kind}" + (f", under {j.parent}" if j.parent else "")
-                             + f"): at {j.at:g}, {how}; "
-                             + (f"parts {', '.join(l for l in labels if _match(l, globs))}" if globs else
-                                "no parts of its own, carries the joints under it"))
-            for p in (joints or {}).get("poses", []):
-                lines.append(f"pose {p.name}: " + " ".join(f"{k}={v:g}" for k, v in p.values.items()))
-            return "\n".join(lines + notes)
+            return "\n".join(_listing(items, joints) + notes)
         only, hide = req.get("only") or [], req.get("hide") or []
         items = [p for p in items if (not only or _match(p[0], only)) and not _match(p[0], hide)]
         pose = req.get("pose")
-        if pose is not None and joints is None:
+        if pose is not None and not (joints or {}).get("joints"):
             raise ValueError(f"--pose: {', '.join(req['inputs'])} declares no joints (assembly_joints())")
         mechanism, live_kw = {}, {}
         if joints and not _viewer_has_joints():
@@ -1225,6 +1263,9 @@ class _Service:
                                  "(cad_viewer/install-cad-venv)")
             notes.append("this venv's ocp_viewer has no joints: shown as built, without them")
         elif joints:
+            if joints["choices"] and not _viewer_has_choices():
+                joints = dict(joints, choices=[])
+                notes.append("this venv's ocp_viewer has no choices: shown without them")
             mechanism = _mechanism(joints, labels, [n for n, _, _ in items], pose)
             mechanism, live_kw = _resolve_saved_pose(mechanism, req.get("project"), req.get("scene"))
         highlight = []

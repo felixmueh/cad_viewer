@@ -33,8 +33,9 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   (`show(new_version=)`) (ocp_viewer, `server/tabs.py`, `server/file_tabs.py`; spec in `.scratch/viewer-tabs/`).
 - Model cache: the page keeps the last six models it drew and the server sends a `model_ref` (key + config) for a
   version step, switch or reload, so a step to a kept version is drawn from memory (ocp_viewer `server/scene.py`,
-  `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once
-  (three-cad-viewer).
+  `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once, and
+  `clear()` disposes the old model after the next paint, so shader programs carry over (three-cad-viewer). The
+  server unloads a model on disk after 5 minutes unused and reads it back when needed (`scene.py`, `tab_store.py`).
 
 The history before 2026-12-11 (a branch per feature, merged into `combined`) is the tag `archive/feature-branches`
 in each fork.

@@ -34,5 +34,6 @@ was its tab "lever arm: inset" until the decision (in the history of the ocp_vie
 ## Decision
 
 Route A, the drawing live over the cut model seen square (Felix, 2026-12-20). Route B's prototype (the
-matplotlib section inset) was dropped from the demo; the drawing vocabulary serves A as it is. A's costs above
-stand: the cut needs the Clip tab open, so its panel and the plane's handle show (SESSION.md).
+matplotlib section inset) was dropped from the demo; the drawing vocabulary serves A as it is. Its first cost
+is gone: the Clip tab became a Sections tool in the toolbar (Felix, 2026-12-20), and a cut holds on any tab with
+the tool closed, so the demo shows no panel and no handle. The other two costs above stand.

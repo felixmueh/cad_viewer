@@ -849,7 +849,9 @@ def _scene(items, view="iso-right", cut=None, focus=None, width=None, center=Non
         point = [0.0, 0.0, 0.0]
         point[i] = v
         section = (normal, point)
-        # clip_slider_0 is set by _show_and_save, once the viewer's bounding box is known
+        # clip_slider_0 is set by _show_and_save, once the viewer's bounding box is known. tab="clip": an
+        # older viewer cuts only on its Clip tab; a newer one, whose sections are a tool, lands on the tree
+        # and cuts there anyway.
         kw.update(tab="clip", clip_normal_0=normal, clip_object_colors=True, clip_intersection=False)
     names = [n for n, _, _ in items]
     if dims:

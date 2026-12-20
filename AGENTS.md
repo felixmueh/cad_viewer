@@ -20,7 +20,9 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
 
 - SpaceMouse navigation (both forks): `three-cad-viewer/src/camera/spacemouse.ts`, hooked up by
   `Viewer.setSpaceMouse`; `ocp_viewer/ocp_viewer/server/templates/viewer.html` turns it on.
-- Section planes, Mayo-style cutting planes (three-cad-viewer).
+- Section planes, Mayo-style cutting planes (three-cad-viewer): a tool of the toolbar, not a tab (key C); open, it
+  shows a window of the planes and their handles and takes clicks on faces; closed, the cuts stay, on any tab
+  but Studio (`src/ui/section-planes.ts`).
 - Annotations, `show(dims=, labels=, highlight=, caption=, scale_bar=)` (both). Explaining a design in the viewer
   (branches `explain` until merged, spec and tickets in `.scratch/viewer-explain/`): `on=` attaches a label, a
   dimension end or a highlight to a part, which it then rides on (joints, explode), and a dimension on parts

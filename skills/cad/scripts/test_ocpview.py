@@ -28,6 +28,46 @@ needs_on = unittest.skipIf(not ocpview._viewer_has_on() if Joint is not None els
                            "this venv's ocp_viewer cannot attach annotations to parts")
 
 
+class PackageImportTest(unittest.TestCase):
+    """A scene in a folder with __init__.py is imported as a package module, so a design's variants can share
+    `common.py` by relative import, and two designs can each have one."""
+
+    def setUp(self):
+        import os, tempfile
+        self.cwd = os.getcwd()
+        self.root = Path(tempfile.mkdtemp())
+        for design, size in (("wrist", 1), ("neck", 2)):
+            d = self.root / "head" / design
+            d.mkdir(parents=True)
+            (d / "__init__.py").write_text("")
+            (d / "common.py").write_text(f"SIZE = {size}\n")
+            (d / "variant.py").write_text("from .common import SIZE\n\ndef parts():\n    return SIZE\n")
+        (self.root / "head" / "flat.py").write_text("import sys\n\ndef parts():\n    return sys.path[0]\n")
+
+    def tearDown(self):
+        import os, shutil
+        os.chdir(self.cwd)
+        shutil.rmtree(self.root)
+
+    def build(self, service, folder, spec):
+        import importlib
+        return service._build(str(self.root / folder), spec, importlib)[0]
+
+    def test_each_design_gets_its_own_common_module(self):
+        service = ocpview._Service()
+        self.assertEqual(self.build(service, "head/wrist", "variant:parts"), 1)
+        self.assertEqual(self.build(service, "head/neck", "variant:parts"), 2)
+        self.assertEqual(self.build(service, "head/wrist", "variant:parts"), 1)
+
+    def test_the_folder_above_the_packages_is_the_import_base(self):
+        self.assertEqual(ocpview._import_base(str(self.root / "head" / "wrist")),
+                         (str(self.root / "head"), "wrist."))
+        self.assertEqual(ocpview._import_base(str(self.root / "head")), (str(self.root / "head"), ""))
+
+    def test_a_folder_without_init_is_imported_as_before(self):
+        self.assertEqual(self.build(ocpview._Service(), "head", "flat:parts"), str(self.root / "head"))
+
+
 class TabLinkTest(unittest.TestCase):
     def test_a_shown_tab_is_named_by_project_and_tab(self):
         self.assertEqual(ocpview._tab_link(3940, project="lamp", tab="main"),

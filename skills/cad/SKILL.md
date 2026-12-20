@@ -54,6 +54,8 @@ override this skill where they conflict.
   - Input: `module[:function]` (default `assembly_parts`) or a file, also outside a project: STEP, STL, 3MF or GLB
     (each 3MF/GLB object is a part, named as in the slicer; Draco-compressed GLBs, such as Blender assets, fail
     with "holds no triangles"). `--list` prints the part names; `--help` the rest (`--only`, `--label`, `--holes`).
+    A folder with an `__init__.py` is a package: its modules are imported by their dotted name (as pytest does),
+    so variants of a design in one folder share a `common.py` by relative import (`from .common import ...`).
   - The user's live view: one viewer (port 3940), a row of projects over the tabs of the project on screen. `--live`
     shows your scene in your project's tab "main" (in a worktree, a tab named after the worktree), also before they
     open the page; add `--tab NAME` for a tab of its own, one per thing to show side by side (options A and B).

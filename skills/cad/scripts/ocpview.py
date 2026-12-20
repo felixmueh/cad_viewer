@@ -16,11 +16,13 @@
   ocpview.py --poses                                     # the configurations the user saved in the tab, as JSON
   ocpview.py gimbal --live --watch                       # explain each pose the user leaves the tab in
 
-MODULE is imported from the current folder; FUNC (default assembly_parts) returns [(label, shape, color)],
+MODULE is imported from the current folder, or, in a folder with an __init__.py, as a package module (pytest's
+rule: the first parent without __init__.py goes on sys.path), so a design's variants can share a module by
+relative import (`from .common import ...`); FUNC (default assembly_parts) returns [(label, shape, color)],
 shapes, or one shape; a non-callable attribute works too. A 3MF or GLB shows each object as a part with its
 name (a slicer project's object names too). The project's venv (.venv here or in a parent folder, else the
 shared CAD venv) runs it. A background service keeps the headless viewer, the browser and the built parts; it
-starts on first use, rebuilds when a .py file in the folder (or the file given) changes, and stops after 3 h
+starts on first use, rebuilds when a .py file in the folder (from that base, for a package) or the file given changes, and stops after 3 h
 idle or with --stop.
 
 The user's live view: one viewer (port 3940), a row of projects over a row of the project's tabs. --live shows the
@@ -1223,6 +1225,21 @@ def _patch_mesh_tessellation():
 
 # ------------------------------------------------------------------ the background service
 
+def _import_base(folder):
+    """(the folder put on sys.path, the package prefix of the modules in `folder`) for a scene in `folder`.
+
+    As pytest does: a folder with an __init__.py is a package, and so is each parent with one; the first parent
+    without is the base, and a scene in the package is imported by its dotted name from there. So a design's
+    variants can share its `common.py` (`from .common import ...`), and two designs can each have one. A folder
+    without __init__.py is its own base, as before.
+    """
+    base, prefix = Path(folder), ""
+    while (base / "__init__.py").exists() and base.name.isidentifier() and base.parent != base:
+        prefix = base.name + "." + prefix
+        base = base.parent
+    return str(base), prefix
+
+
 class _Service:
     """Runs in the project's venv: owns the headless viewer, the browser and the built parts."""
 
@@ -1310,7 +1327,7 @@ class _Service:
             path = os.path.join(folder, spec)
             sig = os.stat(path).st_mtime_ns
         else:
-            sig = self._signature(folder)
+            sig = self._signature(_import_base(folder)[0])
         key = (folder, spec)
         if key in self.models and self.models[key][0] == sig:
             return self.models[key][1], self.models[key][2], None
@@ -1348,14 +1365,15 @@ class _Service:
     def _build(self, folder, spec, importlib):
         mod, _, fn = spec.partition(":")
         mod = mod[:-3] if mod.endswith(".py") else mod
-        self.folders.add(folder)
+        base, prefix = _import_base(folder)
+        self.folders.add(base)
         for name, m in list(sys.modules.items()):     # re-import every module of any project folder
             f = getattr(m, "__file__", None) or ""
             if any(f.startswith(d + os.sep) for d in self.folders) and not f.startswith(sys.prefix + os.sep):
                 del sys.modules[name]
-        sys.path[:] = [folder] + [p for p in sys.path if p not in self.folders]
+        sys.path[:] = [base] + [p for p in sys.path if p not in self.folders]
         os.chdir(folder)
-        module = importlib.import_module(mod)
+        module = importlib.import_module(prefix + mod)
         obj = getattr(module, fn or "assembly_parts")
         function = fn or "assembly_parts"
         return (obj() if callable(obj) else obj), _joints_of(module, function), _explainer_of(module, function)
@@ -1430,7 +1448,7 @@ class _Service:
             return True
         if spec.lower().endswith(FILE_SUFFIXES):
             return os.stat(os.path.join(folder, spec)).st_mtime_ns != self.models[key][0]
-        return self._signature(folder) != self.models[key][0]
+        return self._signature(_import_base(folder)[0]) != self.models[key][0]
 
     def scene(self, req, current=None):
         """What `req` shows: (items, mechanism, live_kw, objs, kw, section, notes, pose), or --list's text.

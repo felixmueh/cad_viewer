@@ -24,7 +24,7 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   shows a window of the planes and their handles and takes clicks on faces; closed, the cuts stay, on any tab
   but Studio (`src/ui/section-planes.ts`).
 - Annotations, `show(dims=, labels=, highlight=, caption=, scale_bar=)` (both). Explaining a design in the viewer
-  (branches `explain` until merged, spec and tickets in `.scratch/viewer-explain/`): `on=` attaches a label, a
+  (spec and tickets in `.scratch/viewer-explain/`): `on=` attaches a label, a
   dimension end or a highlight to a part, which it then rides on (joints, explode), and a dimension on parts
   measures its length where its ends are drawn (ocp_viewer `annotations.py` `resolve_attachments`; three-cad-viewer
   `src/scene/annotations.ts` `GroupFollower`); labels place themselves beside the model, clear of the host's

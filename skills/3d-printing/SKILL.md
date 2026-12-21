@@ -1,6 +1,6 @@
 ---
 name: 3d-printing
-description: 3D printing (FDM) of designed parts. Use when choosing filament for a part, designing for printability, choosing print orientation, exporting print files, planning test prints, setting fits, holes, captive nuts and supports, or adding text or a second colour.
+description: 3D printing (FDM) of designed parts. Use when choosing filament for a part, designing for printability, choosing print orientation, exporting print files, planning test prints, setting fits, holes, captive nuts and supports, mounting a printed gear, pulley or drum on a motor shaft, or adding text or a second colour.
 ---
 
 # 3D printing
@@ -49,3 +49,6 @@ sizing a hole, a fit or a nut pocket, and add new test results there; they overr
 - **Flush hardware** where possible: heads and nuts in pockets, nothing poking out. Choose screw lengths so the tip
   ends just past the nut and inside the part.
 - Adjustment: **eccentric bushings** with index marks and plier holes.
+- **Motor shafts**: carry the torque into the print through a metal hub, a bought pulley or pinion, or a D-flat with
+  a D-bore; a grub screw on a round shaft is for test prints only. Read [motor-drives.md](motor-drives.md) before
+  designing such a joint and in the final check before printing.

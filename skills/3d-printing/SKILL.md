@@ -33,9 +33,8 @@ sizing a hole, a fit or a nut pocket, and add new test results there; they overr
 - Holes print undersize on most FDM printers. Size every hole, countersink and pocket from measured values for
   the printer in use, and compensate in the CAD, through the project's hole helper by orientation. The slicer's XY size compensation
   stays at 0: it also shrinks outsides and shifts fits that already passed.
-- In build123d, `b3dprint` (`cad_viewer/b3dprint/`) has these features by print orientation (`hole_h` with a
-  pointed roof, `nut_pocket_z_up`, `pause_pocket_h`, `edge_round_down`, ...) and the compensation as a
-  tolerance profile: set the printer's profile once (`tolerance.set_profile`), and the features use it.
+- In build123d these features and the compensation come from `b3dprint` (the `cad` skill): set the printer's
+  tolerance profile once (`tolerance.set_profile`), and the features use it.
 
 ## Test prints
 - **As small and quick as possible.** Keep only the dimensions being tested; cut every floor, extra length, height or

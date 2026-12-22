@@ -308,7 +308,7 @@ def test_edge_round_down_on_a_round_part():
     disc = Cylinder(10, 5)
     part = edge_round_down(disc, bottom_edges(disc), 1.5)
     assert valid_single(part) and part.volume < disc.volume
-    assert flattest_overhang(part) >= -cos(radians(45)) - 1e-4
+    assert flattest_overhang(part) >= -cos(radians(30)) - 1e-4
 
 
 def test_edge_treatments_refuse_the_wrong_side():

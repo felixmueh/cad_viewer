@@ -531,7 +531,7 @@ def _chamfer_down(part: Part, edges: list[Edge], width: float, height: float, na
     return part
 
 
-def edge_chamfer_down(part: Part, edges: Iterable[Edge], size: float, slope: float = 45.0) -> Part:
+def edge_chamfer_down(part: Part, edges: Iterable[Edge], size: float, slope: float = 30.0) -> Part:
     """The supportless edge on a downward-facing face (the bed face, or an overhang's underside): a chamfer rising
     at `slope` degrees above horizontal, `size` wide along the bottom face (size * tan(slope) up the wall). Each edge
     must lie between a horizontal downward face and a vertical wall."""
@@ -539,7 +539,7 @@ def edge_chamfer_down(part: Part, edges: Iterable[Edge], size: float, slope: flo
     return _chamfer_down(part, edges, size, size * tan(radians(slope)), "edge_chamfer_down")
 
 
-def edge_round_down(part: Part, edges: Iterable[Edge], r: float, slope: float = 45.0) -> Part:
+def edge_round_down(part: Part, edges: Iterable[Edge], r: float, slope: float = 30.0) -> Part:
     """A round on a downward-facing edge that prints without support: the wall turns in a round of radius r, and
     where that round would get flatter than `slope` degrees, a straight chamfer at `slope` carries on tangent to it
     down to the bottom face (a fillet + chamfer, the edge's teardrop). Each edge must lie between a horizontal

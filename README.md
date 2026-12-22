@@ -65,6 +65,14 @@ Each CAD project's `.venv` is a symlink to this one, e.g.
 
 and `from ocp_viewer import show` in a build123d script.
 
+## Printing features: b3dprint
+
+`b3dprint/` is a small build123d library for 3D-printed parts: holes, screw seats, nut
+pockets and slots, print-pause inserts, crush ribs and printable edges, each named by
+its orientation in print (`hole_h`, `nut_pocket_z_up`, `pause_pocket_h`, ...), a printer
+tolerance profile that is off by default, and a parts library of measured hardware.
+`install-cad-venv` installs it into the shared venv; see [b3dprint/README.md](b3dprint/README.md).
+
 ## Agent skills
 
 `skills/` holds three agent skills for CAD work with this viewer: `cad` (build123d

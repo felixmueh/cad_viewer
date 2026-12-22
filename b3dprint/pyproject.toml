@@ -1,0 +1,21 @@
+[project]
+name = "b3dprint"
+version = "0.1.0"
+description = "3D-printing features (holes, nut pockets, print-pause inserts, edges) and measured hardware for build123d"
+readme = "README.md"
+requires-python = ">=3.10"
+# Any CAD venv already has build123d; the library is tested on 0.14 and uses only
+# long-standing API (Box, Cylinder, Polygon, extrude, loft, fillet, chamfer).
+dependencies = ["build123d>=0.10"]
+
+[build-system]
+# hatchling: an editable install writes no `*.egg-info` folder into the source
+# tree, which Syncthing would otherwise sync.
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/b3dprint"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -19,6 +19,9 @@ override this skill where they conflict.
   `<project>/cad`: `ln -s ../../cad_viewer/.venv .venv`. Run scripts with `.venv/bin/python file.py`. In a worktree that
   relative link dangles: run the shared venv's python there; ocpview falls back to it by itself.
 - Check signatures with `inspect` before using an API (it changed in 0.14). Don't guess arguments.
+- Printed parts: take holes, screw seats, nut pockets, print-pause inserts and printable edges from `b3dprint`
+  (`cad_viewer/b3dprint/`, in the shared venv), named by print orientation; its `tolerance` profile does the
+  hole compensation, and `b3dprint.hardware` holds measured nuts and screws.
 - **OpenSCAD** only for older parts and for rendering PNGs: export an STL, write a tiny `.scad` that `import()`s it
   (camera, colour, a `difference()` cube for sections), run `openscad -o x.png --camera ... --imgsize ...`
   (`--render` only for closed meshes).

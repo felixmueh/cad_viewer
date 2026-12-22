@@ -1,0 +1,54 @@
+# b3dprint
+
+3D-printing features for build123d, named by their orientation in print, a printer
+tolerance setting (off by default), and a small parts library of measured hardware.
+
+## Install
+
+The shared CAD venv has it (`install-cad-venv` installs it editable). Any other venv
+with build123d (tested on 0.14):
+
+```sh
+uv pip install --python <project>/.venv/bin/python -e <path to>/cad_viewer/b3dprint
+```
+
+Tests: `cd b3dprint && uv run --no-project --python ../.venv/bin/python --with pytest -- python -m pytest`.
+
+## Use
+
+```python
+from build123d import Box, Pos
+from b3dprint import tolerance
+from b3dprint.features import pause_pocket_h, hole_h
+from b3dprint.hardware import M2_HEX_NUT
+
+tolerance.set_profile(tolerance.ANET_A8_PLA)   # or leave NOMINAL: sizes modelled as given
+
+nut = pause_pocket_h(M2_HEX_NUT, axis_z=5.0)    # standing nut, dropped in at a pause
+part = Box(12, 8, 10).moved(Pos(0, 0, 5)) - nut.cut - hole_h(2.4, 20).cut.moved(Pos(0, 0, 5))
+print(f"pause after the layer at z = {nut.pause_z}")
+```
+
+Every feature takes the sizes that should print and returns a `Feature`: `cut`,
+`hardware` (the item in place, for assemblies) and, for pause pockets, `pause_z`.
+Frames and conventions: the docstring of `b3dprint.features`.
+
+## Tolerance
+
+`b3dprint.tolerance` holds the current `Profile`: `NOMINAL` (default, no compensation),
+`ANET_A8_PLA` (measured) and `BAMBU_X2D_UNCALIBRATED` (placeholder). `set_profile(p)`
+sets it for the script, `with using(p):` for a block. A profile compensates vertical
+holes (a calibration table), horizontal holes, flat-walled widths, bridged heights and
+countersinks, and carries the layer grid that pause heights snap to.
+
+## Features
+
+| Orientation | Features |
+| --- | --- |
+| Axis vertical (`_z`) | `hole_z`, `countersink_z`, `nut_slot_z`, `pause_pocket_z`, `crush_rib_bore_z` |
+| Opens up / down | `counterbore_up`, `counterbore_down`, `nut_pocket_z_up`, `nut_pocket_z_down` |
+| Axis horizontal (`_h`) | `hole_h` (pointed, flat or round roof), `counterbore_h`, `nut_pocket_h`, `nut_slot_h`, `pause_pocket_h` |
+| Edges | `edge_fillet_up`, `edge_chamfer_up`, `edge_chamfer_down`, `edge_round_down` |
+
+`b3dprint.hardware`: hex and square nuts, screws, washers, bearings, each with the
+source of its sizes (measured or the norm's).

@@ -94,7 +94,10 @@ wheel=$(echo "$wheels"/ocp_viewer-*.whl)
 # manifold3d (mesh booleans) makes the projects' interference checks fast, e.g.
 # caro_tisch's b3d_util.interference (2026-12-16); unpinned like build123d.
 # matplotlib draws the plots an agent pins to the viewer (ocp_viewer.Hud).
+# b3dprint (3D-printing features and measured hardware, b3dprint/ here) is installed
+# editable, so a change to it is live in every project without a reinstall.
 echo "=> Installing into $venv"
 [ -x "$venv/bin/python" ] || uv venv --quiet --python "$python_version" "$venv"
-uv pip install --quiet --python "$venv/bin/python" --reinstall-package ocp-viewer "$wheel" build123d manifold3d matplotlib
-uv pip list --python "$venv/bin/python" 2>/dev/null | grep -E '^(ocp-viewer|ocp-viewer-core|build123d|manifold3d|matplotlib) '
+uv pip install --quiet --python "$venv/bin/python" --reinstall-package ocp-viewer "$wheel" build123d manifold3d matplotlib \
+    --editable "$project/b3dprint"
+uv pip list --python "$venv/bin/python" 2>/dev/null | grep -E '^(ocp-viewer|ocp-viewer-core|build123d|manifold3d|matplotlib|b3dprint) '

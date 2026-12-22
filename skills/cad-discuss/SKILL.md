@@ -33,16 +33,15 @@ instructions name personal CAD notes, read them too; they override this skill wh
   nut, a plain 7 × 7 × 3.2 prism") and get a yes before building it in.
 
 ## Pictures
-- **Every geometry reply carries pictures**: questions, options and reports of a finished change. Take them with the
-  `cad` skill's `scripts/ocpview.py` (one line) and Read each PNG before sending it: the feature must be inside the frame.
-- Per spot, two pictures:
-  - a **close-up section** through the feature (`--cut` through its axis, `--focus` on its part or `--width` about
-    30-40 mm), with `--dim`s for the numbers that matter (modelled → printed);
-  - an **overview** at 2-3 times the width, showing where it sits.
-  - A caption that says what and where in words.
-- Options side by side in one picture.
-- A finished change: the refreshed **assembly** (GLB + STEP) plus these pictures of the changed spots, no before/after
-  files. Revertibility comes from one git commit per change.
+- **Continuing a topic** already under discussion: no picture; the numbers in words carry the change.
+- **Something new** (a part, feature or option the user hasn't seen): one plain picture, a section through it where
+  that shows it best, unlabelled. Take it with the `cad` skill's `scripts/ocpview.py` and Read the PNG before sending
+  it: the feature must be inside the frame. Options go side by side in that one picture.
+- **Labels, dims and captions** only when the user asks for them, or when the geometry can't speak for itself and the
+  change would stay unclear without them.
+- When the model is in the live viewer, give its link.
+- A finished change: the refreshed **assembly** (GLB + STEP), no before/after files. Revertibility comes from one git
+  commit per change.
 - Review files go **flat** in the project's `discussion/` folder (or its equivalent), named by topic
   (`topic-sub_kind.ext`), holding only what the user must look at now; delete them once the topic is settled.
 

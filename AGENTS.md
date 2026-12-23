@@ -37,6 +37,10 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   `examples/lever_arm_demo.py`).
 - Context menu, right-click on a part or tree node: hide, isolate, ghost, Copy for agent (three-cad-viewer);
   on a tab: Copy for agent, Copy name (ocp_viewer, `tab-strip.js`).
+- Turntable rotation, the default mouse control: a rotate drag keeps the up axis upright and never rolls the view; a
+  view rolled with the SpaceMouse keeps its roll through zoom and pan, and the next rotate drag levels it gradually
+  (three-cad-viewer `CADTrackballControls.turntable`, `control: "turntable"`; ocp_viewer `server/settings.py`,
+  `--control trackball` for the free one).
 - View cube in the view's corner, in place of the toolbar's preset view buttons (three-cad-viewer).
 - Idle tools: tools render on input, not every frame (three-cad-viewer).
 - Tab title, `python -m ocp_viewer --title NAME` (ocp_viewer).

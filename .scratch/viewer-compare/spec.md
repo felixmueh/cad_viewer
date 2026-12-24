@@ -46,6 +46,22 @@ Decided with Felix on 2026-12-13 and 2026-12-14; tickets in `issues/`.
   mode buttons, `⇄` swap; each tooltip names its key. With compare off the bottom shows nothing.
 - **Lazy and cached:** a mode is computed only when chosen, then cached for that pair of versions, in memory.
 
+## Joints
+
+Added 2026-12-24 (Felix: "Moving the joints in compare ... should be possible"). Side by side, split and edges overlay
+carry the versions' joints (`../viewer-joints/spec.md`); the diff does not, its booleans are of the versions as built.
+
+- One slider per joint name moves that joint on every side, each by its own axes, `at` and followers, so all sides
+  stand at the same angles even when built at different ones. With different limits the slider covers both ranges
+  and each side stops at its own; the joint's tooltip says which. A joint only one side has moves that side; a
+  follower only B has gets no row.
+- The pose, configurations, choices and "save current" are those of A's tab: compare opens at A's pose and leaving it
+  keeps what was moved. Scripts are told A's joints only, within A's limits.
+- Unlocked, parts of any side can be dragged; handles are named `yaw (A)`, `yaw (B)`. Collisions are checked within
+  each side, never between two. Annotations attached to a part (`on=`) ride along.
+- Wire: the composed root has A's `scene` and `project`, and a `mechanism` whose `sides` hold each version's own
+  (ocp_viewer `server/compare.py` `_joints_together`, `static/js/joints-panel.js` `sidesOf`).
+
 ## Protocol (a first guess; the tickets may refine it)
 
 The server owns the comparison, as it owns the tabs, so every open page and a reload show the same one:

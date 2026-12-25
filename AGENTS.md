@@ -60,11 +60,16 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   needs no change and no port is forwarded. The machines are the SSH names in `~/.config/ocp_viewer/machines` (`NAME`
   or `NAME:PORT`, one per line; the switch's `+` and right-click edit it); no other host is contacted. Links take
   `&machine=NAME`. Both machines should run the same `felix` build: the page and the other server talk directly.
-- Model cache: the page keeps the last six models it drew and the server sends a `model_ref` (key + config) for a
-  version step, switch or reload, so a step to a kept version is drawn from memory (ocp_viewer `server/scene.py`,
-  `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once, and
-  `clear()` disposes the old model after the next paint, so shader programs carry over (three-cad-viewer). The
-  server unloads a model on disk after 5 minutes unused and reads it back when needed (`scene.py`, `tab_store.py`).
+- Model cache: the page keeps the models it drew, up to 1.5 GB, for every machine it showed, so a version step, a
+  switch back or a machine switch is drawn from memory (ocp_viewer `static/js/model-cache.js`). The server sends a
+  `model_ref` (key + config, `server/scene.py`) and the page fetches what it lacks from `/model?key=` (`pages.py`),
+  never over the websocket, where the next click would wait behind it; the tab spins meanwhile, and a model whose tab
+  was left still arrives for the next click. Another machine's models are fetched gzipped by this server and kept in
+  `~/.cache/ocp_viewer/models` (3 GB; `machines.py`). A model new from a show still comes whole over the websocket.
+  The measure tools' model is loaded when such a tool is used, not on every switch (`sockets.py` `measure_due`).
+  `Viewer.batchUpdates` paints a model's render and the setters after it once, and `clear()` disposes the old model
+  after the next paint, so shader programs carry over (three-cad-viewer). The server unloads a model on disk after
+  5 minutes unused and reads it back when needed (`scene.py`, `tab_store.py`).
 - Joints (both; branches `joints` until merged, spec and tickets in `.scratch/viewer-joints/`): an agent declares
   revolute/prismatic joints, poses and pose-dependent parts with `show(joints=, poses=, pose=, pose_dependent=)`
   (ocp_viewer `mechanism.py`; saved configurations per tab in `server/tabs.py`, `python -m ocp_viewer poses`); a

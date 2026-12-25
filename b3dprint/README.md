@@ -49,6 +49,11 @@ countersinks, and carries the layer grid that pause heights snap to.
 | Opens up / down | `counterbore_up`, `counterbore_down`, `nut_pocket_z_up`, `nut_pocket_z_down` |
 | Axis horizontal (`_h`) | `hole_h` (pointed, flat or round roof), `counterbore_h`, `nut_pocket_h`, `nut_slot_h`, `pause_pocket_h` |
 | Edges | `edge_fillet_up`, `edge_chamfer_up`, `edge_chamfer_down`, `edge_round_down` |
+| Visible edges, for looks | `b3dprint.smooth.edge_smooth`: a curvature-continuous round, no shading line where it starts |
+
+`edge_smooth(part, edges, joint)` rounds straight edges between flat faces and whole rims. Round the upright edges
+first, then the rim that results; `joint` is the reach along each face (a fillet of radius 0.64 * joint looks as
+large).
 
 `b3dprint.hardware`: hex and square nuts, screws, washers, bearings, each with the
 source of its sizes (measured or the norm's).

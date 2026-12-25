@@ -22,6 +22,7 @@ override this skill where they conflict.
 - **Printed parts: build every standard printing feature with `b3dprint`** (`cad_viewer/b3dprint/`, in the shared
   venv): holes, screw seats, nut pockets, print-pause inserts, printable edges, named by print orientation. Its
   README lists them; its `tolerance` profile does the hole compensation; `b3dprint.hardware` holds measured parts.
+  A visible edge that should look soft: `b3dprint.smooth.edge_smooth`, curvature-continuous where a fillet is not.
   A feature you build by hand that other parts will need too: offer the user to promote it into `b3dprint`.
 - **OpenSCAD** only for older parts and for rendering PNGs: export an STL, write a tiny `.scad` that `import()`s it
   (camera, colour, a `difference()` cube for sections), run `openscad -o x.png --camera ... --imgsize ...`
@@ -146,6 +147,9 @@ override this skill where they conflict.
   Use the exact standard, series and size. Check the mating dimensions against the actual hardware or supplier drawing.
   If a part is missing, use supplier CAD or a dimensioned reference and consider contributing a generic part upstream.
   Apply local print compensation to holes and pockets.
+- Gears: [py_gearworks](https://py-gearworks.readthedocs.io/en/latest/) (in the shared venv) draws spur, helical,
+  herringbone, bevel, cycloid and internal ring gears and planetary sets, and places a pair in mesh (`mesh_to`) with
+  a given `backlash`. It checks no strength. Worm gears: bd_warehouse. Don't write involutes by hand.
 - A table per assembly: part, per unit, total, with norms (DIN/ISO) and the shape; cut lengths and tools needed;
   drilling notes for every hole drilled by hand (drill size, which screw, countersink).
 - Order lists: the user's currency and shops, with links. Mark prices **(p)** read on the product page, **(s)** from a search

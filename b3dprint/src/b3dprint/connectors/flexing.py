@@ -6,6 +6,8 @@ How the snaps are made to last in plastic, which creeps under a constant bend:
 - The prongs' length follows from the strain the plastic takes, so a stiffer plastic gets longer prongs.
 - The prongs lie flat in print: they bend along the layers, not across them.
 """
+# UNTESTED marks: checked in CAD only (overlap, way in, hold). When one has been printed, replace its mark with the
+# printer, plastic, sizes, date and result.
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -127,6 +129,8 @@ class _Prongs:
                 self.tip + 0.5 + WALL)
 
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: the prongs survive going in, both barbs spring out
+# behind their shoulders, and how much play is left.
 def snap_pin(width: float = 8.0, thick: float = 5.0, prong: float = 1.6, catch: float = 0.7, clearance: float = 0.3,
              play: float = 0.1, release: float = 90.0, plastic: Plastic = PETG) -> Connector:
     """A loose pin with prongs at both ends that snaps into the same socket in A and B. It prints lying flat, so it is
@@ -154,6 +158,8 @@ def _entry(ends: _Prongs, depth: float) -> Part:
     return Pos(0, 0, -1) * Box(p.flat(ends.width + ends.clearance), p.flat(ends.thick + ends.clearance), depth + 1 + EPS, align=BASE)
 
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: the force to open it, and the prongs after some
+# fifty openings.
 def clip(width: float = 10.0, thick: float = 5.0, prong: float = 1.6, catch: float = 0.8, clearance: float = 0.3,
          play: float = 0.1, release: float = 45.0, plastic: Plastic = PETG) -> Connector:
     """Two prongs on B that snap into a socket in A: for a cover that comes off again and again. B prints with the
@@ -173,6 +179,8 @@ def clip(width: float = 10.0, thick: float = 5.0, prong: float = 1.6, catch: flo
 # Bayonet: a cap that goes on with a short turn
 # ==============================================================================
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: the click can be felt, the bumps don't shear off, and
+# the 45 deg faces print clean without support.
 def bayonet(od: float = 30.0, wall: float = 2.4, lug: float = 1.6, lugs: int = 3, turn: float = 40.0,
             clearance: float = 0.4, play: float = 0.15, click: float = 0.2) -> Connector:
     """A neck with lugs on A, a cap with slots on B: push on, turn, and it clicks. The lugs' holding faces and the
@@ -233,6 +241,8 @@ def _arc_degrees(length: float, radius: float) -> float:
 # Hinge printed in place
 # ==============================================================================
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: the bushings don't bond to the leaves, the hinge turns
+# freely from the first fold, and the cones hold.
 def hinge(length: float = 40.0, barrel: float = 8.0, leaf: float = 3.0, knuckles: int = 5, bushing: float | None = 0.9,
           gap: float = 0.35) -> Connector:
     """A hinge that comes off the bed assembled, its leaves flat: A's leaf lies at y < 0, B's at y > 0, the axis along x

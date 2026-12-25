@@ -1,4 +1,6 @@
 """Connectors whose parts don't flex: spline, lip and screws, face teeth, tapered dovetail, jigsaw tabs, ball coupling."""
+# UNTESTED marks: checked in CAD only (overlap, way in, hold). When one has been printed, replace its mark with the
+# printer, plastic, sizes, date and result.
 from __future__ import annotations
 
 from math import cos, pi, radians, sin, tan
@@ -53,6 +55,8 @@ def _axial_screw(top: float, bottom: float, screw: Screw, nut: HexNut | SquareNu
 # Spline: a lever or knob at any of many angles
 # ==============================================================================
 
+# PARTLY TESTED: the tooth fit (clearance 0.2) was printed on an Anet A8 in PLA (2026-12-18). UNTESTED: this version
+# of it, any other printer or plastic, and the screw and nut seats here.
 def spline(teeth: int = 30, od: float = 16.0, tooth: float = 1.2, length: float = 6.0, clearance: float = 0.2,
            cap: float = 3.0, base: float = 8.0, screw: Screw = M3_CSK_SCREW, nut: HexNut = M3_HEX_NUT) -> Connector:
     """A splined stub on A in a socket in B, held by one countersunk screw: B goes on at any of `teeth` angles and the
@@ -93,6 +97,8 @@ def spline(teeth: int = 30, od: float = 16.0, tooth: float = 1.2, length: float 
 # Lip and screws: a module that hangs on a 45 deg seat
 # ==============================================================================
 
+# UNTESTED (2026-12-25): not printed in this form. It follows the lamp arm's lip, but its nuts go in from A's back.
+# Check on the first print: B sits flat on A's face, and the nuts go in.
 def lip(width: float = 20.0, plate: float = 9.0, wall: float = 9.0, screws_y: tuple[float, ...] = (22.0, 42.0),
         seat: float = 4.0, clearance: float = 0.05, screw: Screw = M4_CAP_SCREW,
         nut: SquareNut | HexNut = M4_SQUARE_NUT) -> Connector:
@@ -135,6 +141,8 @@ def lip(width: float = 20.0, plate: float = 9.0, wall: float = 9.0, screws_y: tu
 # Face teeth (Hirth): an angle that locks in steps
 # ==============================================================================
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: the flanks touch before the tips do, and the teeth
+# are sharp enough at the inner edge.
 def face_teeth(teeth: int = 24, od: float = 28.0, id: float = 10.0, angle: float = 60.0, cap: float = 5.0,
                base: float = 8.0, screw: Screw = M3_CSK_SCREW, nut: HexNut = M3_HEX_NUT) -> Connector:
     """Radial teeth on two faces, clamped by one screw: a tilt joint that locks in steps of 360 / teeth and doesn't
@@ -187,6 +195,7 @@ def _under_cone(slope: float, r: float) -> Part:
 # Tapered dovetail: loose going in, tight at the end
 # ==============================================================================
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: how far on B stops, and that it comes off again.
 def dovetail(width: float = 16.0, height: float = 5.0, length: float = 30.0, flank: float = 60.0, taper: float = 0.05,
              clearance: float = 0.1, travel: float = 3.0) -> Connector:
     """A dovetail that narrows along its length: B slides on along +y with play all the way and wedges tight at the
@@ -227,6 +236,7 @@ def dovetail(width: float = 16.0, height: float = 5.0, length: float = 30.0, fla
 # Jigsaw tabs: a part too big for the bed
 # ==============================================================================
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: the tabs go in by hand, without a visible gap.
 def jigsaw(tabs: int = 2, pitch: float = 24.0, tab: float = 8.0, neck: float = 9.0, depth: float = 6.0,
            clearance: float = 0.2) -> Connector:
     """Tabs that are wider at the head than at the neck, through the whole thickness of a flat part: they find the
@@ -257,6 +267,8 @@ def jigsaw(tabs: int = 2, pitch: float = 24.0, tab: float = 8.0, neck: float = 9
 # Ball coupling: back to the same place every time
 # ==============================================================================
 
+# UNTESTED (2026-12-25): never printed. Check on the first print: B comes back to the same place, the faces never
+# touch, and the balls leave no dents after some weeks. `pull` is an assumed force, not a magnet's data.
 def ball_coupling(ball: float = 8.0, circle: float = 40.0, gap: float = 1.0, magnet: tuple[float, float] = (10.0, 3.0),
                   pull: float = 10.0, youngs: float = 2050.0) -> Connector:
     """Three steel balls in A sit in three radial V-grooves in B, and a pair of disc magnets holds them there: six

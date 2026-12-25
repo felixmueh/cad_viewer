@@ -6,7 +6,9 @@ clearance (compensated by the tolerance profile), the hardware, the way in, and 
     base, slider = joint.a.on(base), joint.b.on(slider)          # cut and add, both halves at the same place
     pieces = fit_test(lambda c: dovetail(clearance=c), (0.1, 0.2, 0.3))   # what to print first
 
-- `spline`: a lever or knob at any of many angles, one screw. The only fit here proven in print (on an Anet A8).
+UNTESTED in print, all but the spline's tooth fit (Anet A8, PLA): print a `fit_test` before relying on one.
+
+- `spline`: a lever or knob at any of many angles, one screw.
 - `face_teeth`: a tilt joint that locks in steps, one screw.
 - `lip`: a module that hangs on a 45 deg seat, two screws.
 - `dovetail`: slides on loosely and wedges tight at the end.

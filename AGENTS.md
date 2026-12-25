@@ -66,6 +66,8 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   never over the websocket, where the next click would wait behind it; the tab spins meanwhile, and a model whose tab
   was left still arrives for the next click. Another machine's models are fetched gzipped by this server and kept in
   `~/.cache/ocp_viewer/models` (3 GB; `machines.py`). A model new from a show still comes whole over the websocket.
+  `preload all` after the `+` fetches every tab's model before its first click, one at a time and only while there is
+  room (`static/js/preload.js`); the rest of another machine's go to the disk copy.
   The measure tools' model is loaded when such a tool is used, not on every switch (`sockets.py` `measure_due`).
   `Viewer.batchUpdates` paints a model's render and the setters after it once, and `clear()` disposes the old model
   after the next paint, so shader programs carry over (three-cad-viewer). The server unloads a model on disk after

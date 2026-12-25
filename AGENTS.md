@@ -54,6 +54,12 @@ feature upstream, cherry-pick its commits onto a fresh branch from upstream. The
   in that folder of the project; a link followed from another site's page asks first (ocp_viewer
   `server/recipes.py`, `server/pages.py`, started with `--projects` and `--ocpview`; `ocpview.py` prints such
   links and starts the live viewer with the folder `cad_viewer` is cloned in as `--projects`).
+- Machines: a switch at the right of the tab strip shows the live viewer of another machine in this page, over SSH
+  (ocp_viewer `server/machines.py`, `static/js/machines.js`). The page is this server's, at `/viewer?machine=NAME`;
+  only its websocket is relayed, through one `ssh -W` per connection, so the other viewer stays on its loopback,
+  needs no change and no port is forwarded. The machines are the SSH names in `~/.config/ocp_viewer/machines` (`NAME`
+  or `NAME:PORT`, one per line; the switch's `+` and right-click edit it); no other host is contacted. Links take
+  `&machine=NAME`. Both machines should run the same `felix` build: the page and the other server talk directly.
 - Model cache: the page keeps the last six models it drew and the server sends a `model_ref` (key + config) for a
   version step, switch or reload, so a step to a kept version is drawn from memory (ocp_viewer `server/scene.py`,
   `static/js/model-cache.js`); `Viewer.batchUpdates` paints a model's render and the setters after it once, and

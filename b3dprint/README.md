@@ -55,5 +55,35 @@ countersinks, and carries the layer grid that pause heights snap to.
 first, then the rim that results; `joint` is the reach along each face (a fillet of radius 0.64 * joint looks as
 large).
 
+## Connectors
+
+One call to `b3dprint.connectors` gives both halves of a joint, drawn as they sit when joined, with the clearance,
+the hardware, the way in and small test pieces:
+
+```python
+from b3dprint.connectors import dovetail, fit_test
+
+joint = dovetail(length=40).placed(Pos(0, 0, 25))       # mating plane at z = 25, A below, B above
+base, slider = joint.a.on(base), joint.b.on(slider)
+pieces = fit_test(lambda c: dovetail(clearance=c), (0.1, 0.2, 0.3))     # half A once, half B marked 1, 2, 3
+```
+
+| Connector | For | Held by |
+| --- | --- | --- |
+| `spline` | a lever or knob at any of 30 angles | one screw |
+| `face_teeth` | a tilt joint that locks in steps | one screw |
+| `lip` | a module that hangs on a 45 deg seat | two screws |
+| `dovetail` | sliding on, tight only at the end | its own wedge |
+| `jigsaw` | a flat part too big for the bed (`Connector.split`) | glue or screws |
+| `ball_coupling` | coming back to the same place every time | magnets |
+| `snap_pin` | joining two parts for good with a loose pin | barbs |
+| `clip` | a cover that comes off again and again | barbs |
+| `bayonet` | a round cap, a short turn | lugs and a click |
+| `hinge` | printed in place, bushings in a second plastic | itself |
+
+Only the spline's fit has been printed (on an Anet A8, PLA). Print a `fit_test` before relying on any other.
+The snaps rest without any bend, carry their load on a flat shoulder and get prongs long enough for their plastic
+(`plastic=PLA`, `PETG`, `PA12`); `notes` gives the strain, the depth needed and rough forces.
+
 `b3dprint.hardware`: hex and square nuts, screws, washers, bearings, each with the
 source of its sizes (measured or the norm's).

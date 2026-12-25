@@ -22,6 +22,8 @@ override this skill where they conflict.
 - **Printed parts: build every standard printing feature with `b3dprint`** (`cad_viewer/b3dprint/`, in the shared
   venv): holes, screw seats, nut pockets, print-pause inserts, printable edges, named by print orientation. Its
   README lists them; its `tolerance` profile does the hole compensation; `b3dprint.hardware` holds measured parts.
+  Two parts that join: `b3dprint.connectors` first (spline, face teeth, lip, dovetail, jigsaw, ball coupling, snap pin,
+  clip, bayonet, hinge); both halves, their hardware and a `fit_test` come from one call.
   A visible edge that should look soft: `b3dprint.smooth.edge_smooth`, curvature-continuous where a fillet is not.
   A feature you build by hand that other parts will need too: offer the user to promote it into `b3dprint`.
 - **OpenSCAD** only for older parts and for rendering PNGs: export an STL, write a tiny `.scad` that `import()`s it

@@ -42,6 +42,8 @@ sizing a hole, a fit or a nut pocket, and add new test results there; they overr
 - Cut test pieces straight from the real model (an intersection with a box) rather than redrawing them, so the test
   matches the part.
 - Variants side by side, marked with notches (1, 2, 3 …), when a fit value is unknown.
+- A joint from `b3dprint.connectors`: `fit_test(make, clearances)` lays out its smallest test pieces, marked with
+  grooves. Snaps and clips can carry a lasting load when they rest without bend; its snaps are built that way.
 - Test before big prints whenever a fit, hole size or overhang is uncertain.
 
 ## Fits and hardware in prints
